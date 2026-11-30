@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FundFacts Review Pulse · Groww reviews</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#1c1c1c; --muted:#696969; --line:#e8e8e8; --bg:#f8f8f8; --card:#fff; --red:#0b7a5c; --red-soft:#e3f3ee; --bad:#c62828; --bad-soft:#fdecec; --green:#1a8f4b; --green-soft:#e8f6ee; --amber:#a86500; --amber-soft:#fff4e0; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Inter, system-ui, sans-serif; color:var(--ink); background:var(--bg); font-size:15px; line-height:1.5; }
+  header { background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  .wrap { max-width:1040px; margin:0 auto; padding:0 20px; }
+  .top { display:flex; align-items:center; justify-content:space-between; height:60px; gap:16px; }
+  .brand { font-weight:700; font-size:17px; } .brand span { color:var(--red); }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { border:0; background:none; padding:8px 12px; border-radius:8px; font:inherit; font-size:14px; color:var(--muted); cursor:pointer; }
+  nav button.on { background:var(--red-soft); color:var(--red); font-weight:600; }
+  main { padding:28px 0 60px; }
+  h1 { font-size:26px; margin:0 0 6px; } h2 { font-size:18px; margin:0 0 12px; } h3 { font-size:15px; margin:0 0 8px; }
+  .sub { color:var(--muted); margin:0 0 22px; max-width:720px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:16px; }
+  .steps { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-bottom:20px; }
+  .step { background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:13px; color:var(--muted); }
+  .step b { display:block; color:var(--ink); font-size:13px; }
+  .step.done { border-color:#b8e0c8; background:var(--green-soft); } .step.active { border-color:var(--red); background:var(--red-soft); }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .btn { border:0; border-radius:8px; padding:10px 16px; font:inherit; font-weight:600; cursor:pointer; background:var(--red); color:#fff; }
+  .btn.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  .btn.ok { background:var(--green); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  input[type=text], input[type=email] { border:1px solid var(--line); border-radius:8px; padding:10px 12px; font:inherit; min-width:220px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .stat { font-size:13px; color:var(--muted); } .stat b { display:block; font-size:22px; color:var(--ink); }
+  .bars .b { margin:8px 0; } .bars .lbl { display:flex; justify-content:space-between; font-size:13px; }
+  .bars .track { height:8px; background:#f1f1f1; border-radius:4px; overflow:hidden; } .bars .fill { height:100%; background:var(--red); border-radius:4px; }
+  .bars .fill.dim { background:#c9c9c9; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:20px; background:#f1f1f1; color:var(--muted); }
+  .tag.red { background:var(--red-soft); color:var(--red); } .tag.bad { background:var(--bad-soft); color:var(--bad); } .tag.green { background:var(--green-soft); color:var(--green); } .tag.amber { background:var(--amber-soft); color:var(--amber); }
+  blockquote { margin:8px 0; padding:8px 12px; border-left:3px solid var(--red); background:#fafafa; border-radius:0 8px 8px 0; font-size:14px; }
+  .md h1 { font-size:18px; } .md h2 { font-size:15px; margin:14px 0 6px; } .md p { margin:6px 0; } .md ol, .md ul { margin:6px 0; padding-left:20px; }
+  pre { background:#1c1c1c; color:#eaeaea; padding:14px; border-radius:10px; overflow:auto; font-size:12.5px; max-height:360px; white-space:pre-wrap; word-break:break-word; }
+  .gate { border:2px solid var(--amber); background:var(--amber-soft); }
+  .gate.done { border-color:var(--green); background:var(--green-soft); }
+  .muted { color:var(--muted); font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; } td, th { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .doc { background:#fff; max-width:760px; margin:0 auto; padding:40px 48px; border:1px solid var(--line); border-radius:6px; }
+  .doc .entry { border-top:1px dashed #ccc; padding-top:18px; margin-top:18px; }
+  .mail { border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:16px; background:#fff; }
+  .mail .h { padding:12px 16px; border-bottom:1px solid var(--line); font-size:13.5px; } .mail .h div { padding:2px 0; }
+  .mail .bd { padding:16px; white-space:pre-wrap; font-size:13.5px; }
+  .hide { display:none !important; }
+  .spinner { display:inline-block; width:14px; height:14px; border:2px solid #fff; border-right-color:transparent; border-radius:50%; animation:s .7s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes s { to { transform:rotate(360deg); } }
+  .err { color:var(--bad); font-size:14px; margin-top:10px; }
+  @media (max-width:760px) { .grid2 { grid-template-columns:1fr; } .steps { grid-template-columns:1fr 1fr; } .doc { padding:24px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="brand">FundFacts <span>Review Pulse</span></div>
+  <nav id="nav">
+    <button data-tab="run" class="on">Run workflow</button>
+    <button data-tab="notes">Notes doc</button>
+    <button data-tab="drafts">Email drafts</button>
+    <button data-tab="log">Approval log</button>
+  </nav>
+</div></header>
+
+<main class="wrap">
+<!-- RUN -->
+<section id="tab-run">
+  <h1>From app reviews to a weekly pulse and a fee explainer</h1>
+  <p class="sub">Reads Groww Play Store reviews from the last 12 weeks, groups them into themes, finds the charge users are most confused about, and drafts an internal pulse plus a support snippet. Nothing is saved or drafted until you approve. Built for FundFacts (Milestone 4).</p>
+
+  <div class="steps" id="steps">
+    <div class="step active" data-s="1"><b>1. Reviews</b>Live or CSV</div>
+    <div class="step" data-s="2"><b>2. Insights</b>Themes, quotes, fee</div>
+    <div class="step" data-s="3"><b>3. Outputs</b>Pulse + explainer</div>
+    <div class="step" data-s="4"><b>4. Approval</b>Human gate</div>
+    <div class="step" data-s="5"><b>5. Actions</b>Notes + email draft</div>
+  </div>
+
+  <div class="card">
+    <h2>Step 1 · Load reviews</h2>
+    <div class="row">
+      <button class="btn" id="liveBtn">Fetch live reviews (last 12 weeks)</button>
+      <span class="muted">or</span>
+      <label class="btn ghost" for="csvIn" style="display:inline-block">Upload reviews CSV</label>
+      <input type="file" id="csvIn" accept=".csv,text/csv" class="hide">
+      <a class="muted" href="/api/reviews-csv">Download last fetched CSV</a>
+    </div>
+    <p class="muted" style="margin:10px 0 0">CSV needs a review text column (<code>review_text</code>, <code>content</code> or <code>review</code>). Optional: <code>date</code>, <code>rating</code>, <code>thumbs_up</code>.</p>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div id="results" class="hide">
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">Step 2 · Review intelligence</h2><span class="tag" id="aiTag"></span></div>
+      <p class="muted" id="srcLine"></p>
+      <div class="row" style="gap:28px;margin:8px 0 16px">
+        <div class="stat"><b id="sCount"></b>reviews analysed</div>
+        <div class="stat"><b id="sRating"></b>average rating</div>
+        <div class="stat"><b id="sTagged"></b>matched to a theme</div>
+        <div class="stat"><b id="sFee"></b>fee issue detected</div>
+      </div>
+      <div class="grid2">
+        <div><h3>Themes (max 5, top 3 highlighted)</h3><div class="bars" id="bars"></div></div>
+        <div><h3>3 real user quotes</h3><div id="quotes"></div></div>
+      </div>
+      <h3 style="margin-top:18px">Fee confusion signal</h3>
+      <table id="feeTable"><thead><tr><th>Charge</th><th>Reviews mentioning it</th><th>…with confusion or complaint words</th></tr></thead><tbody></tbody></table>
+      <div id="feeEvidence" style="margin-top:10px"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Step 3a · Weekly pulse</h2><span class="tag" id="wc"></span></div><div class="md" id="pulse"></div></div>
+      <div class="card"><h2>Step 3b · Fee explainer</h2><div class="md" id="explainer"></div></div>
+    </div>
+
+    <div class="card gate" id="gate">
+      <h2>Step 4 · Approval required</h2>
+      <p style="margin-top:0">If you approve, two tool calls run. <b>notes.append_entry</b> adds the entry below to the Notes doc. <b>gmail.create_draft</b> creates an email draft, which is never sent. If you reject, nothing is written.</p>
+      <details><summary class="muted" style="cursor:pointer">See the exact payloads</summary><pre id="payload"></pre></details>
+      <div class="row" style="margin-top:14px">
+        <input type="text" id="reviewer" placeholder="Your name (recorded with the approval)">
+        <input type="email" id="to" placeholder="Draft recipient (optional)">
+        <button class="btn ok" id="approveBtn">Approve and run actions</button>
+        <button class="btn ghost" id="rejectBtn">Reject</button>
+      </div>
+      <div class="err" id="gateErr"></div>
+    </div>
+
+    <div class="card hide" id="actions">
+      <h2>Step 5 · Actions taken</h2>
+      <div id="actionsBody"></div>
+    </div>
+  </div>
+</section>
+
+<!-- NOTES -->
+<section id="tab-notes" class="hide">
+  <div class="doc" id="doc"><p class="muted">Loading…</p></div>
+</section>
+
+<!-- DRAFTS -->
+<section id="tab-drafts" class="hide">
+  <h1>Email drafts</h1>
+  <p class="sub">Drafts created by approved runs. They are never sent automatically. Copy one, or open it in your mail app.</p>
+  <div id="draftList"><p class="muted">Loading…</p></div>
+</section>
+
+<!-- LOG -->
+<section id="tab-log" class="hide">
+  <h1>Approval log</h1>
+  <p class="sub">Every run and its approval decision. Tools only run for approved runs.</p>
+  <div class="card"><table id="logTable"><thead><tr><th>Run</th><th>Created</th><th>Source</th><th>Status</th><th>Decided by</th><th>Tool calls</th></tr></thead><tbody></tbody></table></div>
+  <div class="card"><h3>Registered tools</h3><pre id="toolsList"></pre></div>
+</section>
+</main>
+
+<script>
+const API = (window.__HATCHABLE__ && window.__HATCHABLE__.api) || '/api';
+const $ = id => document.getElementById(id);
+let run = null;
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function md(text) {
+  const lines = String(text).split('\n'); let html = '', list = null;
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(https?:\/\/[^\s)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+  const close = () => { if (list) { html += `</${list}>`; list = null; } };
+  for (const l of lines) {
+    let m;
+    if ((m = l.match(/^(#{1,3}) (.*)/))) { close(); html += `<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`; }
+    else if ((m = l.match(/^\d+\. (.*)/))) { if (list !== 'ol') { close(); html += '<ol>'; list = 'ol'; } html += `<li>${inline(m[1])}</li>`; }
+    else if ((m = l.match(/^- (.*)/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += `<li>${inline(m[1])}</li>`; }
+    else if ((m = l.match(/^> (.*)/))) { close(); html += `<blockquote>${inline(m[1])}</blockquote>`; }
+    else if (l.trim()) { close(); html += `<p>${inline(l)}</p>`; }
+    else close();
+  }
+  close(); return html;
+}
+function setStep(n) {
+  document.querySelectorAll('.step').forEach(el => {
+    const s = +el.dataset.s; el.classList.toggle('done', s < n); el.classList.toggle('active', s === n);
+  });
+}
+async function call(path, opts) {
+  const r = await fetch(API + path, opts);
+  const j = await r.json().catch(() => ({ error: 'Unexpected response (' + r.status + ')' }));
+  if (!r.ok) throw new Error(j.error || ('Request failed: ' + r.status));
+  return j;
+}
+function busy(btn, on, label) { btn.disabled = on; if (on) { btn.dataset.l = btn.innerHTML; btn.innerHTML = '<span class="spinner"></span>' + label; } else if (btn.dataset.l) btn.innerHTML = btn.dataset.l; }
+
+async function analyze(body, btn) {
+  $('err').textContent = ''; busy(btn, true, 'Analysing…');
+  try {
+    run = await call('/analyze', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    render(run);
+  } catch (e) { $('err').textContent = e.message; }
+  finally { busy(btn, false); }
+}
+$('liveBtn').onclick = e => analyze({ source: 'live' }, e.currentTarget);
+$('csvIn').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const text = await f.text(); e.target.value = '';
+  analyze({ source: 'csv', csv: text }, $('liveBtn'));
+};
+
+function render(r) {
+  const ins = r.insights;
+  $('results').classList.remove('hide'); $('actions').classList.add('hide');
+  $('gate').classList.remove('done'); $('approveBtn').disabled = false; $('rejectBtn').disabled = false; $('gateErr').textContent = '';
+  setStep(4);
+  $('srcLine').textContent = `Run #${r.run_id} · ${r.source} · ${ins.scope.from} to ${ins.scope.to}` + (ins.scope.window_note ? ' · ' + ins.scope.window_note : '');
+  $('aiTag').textContent = r.ai_note; $('aiTag').className = 'tag ' + (r.ai_note === 'AI summaries' ? 'green' : 'amber');
+  $('sCount').textContent = ins.scope.count; $('sRating').textContent = ins.scope.avg_rating + '★';
+  $('sTagged').textContent = ins.tagged; $('sFee').textContent = ins.fee_issue.fee_name;
+  const max = Math.max(...ins.themes.map(t => t.count));
+  $('bars').innerHTML = ins.themes.map((t, i) => `<div class="b"><div class="lbl"><span>${i < 3 ? '<b>' + esc(t.name) + '</b>' : esc(t.name)}</span><span>${t.count} · ${t.share}% · ${t.avg_rating}★</span></div><div class="track"><div class="fill ${i < 3 ? '' : 'dim'}" style="width:${(t.count / max) * 100}%"></div></div></div>`).join('')
+    + `<p class="muted">${ins.untagged} reviews (mostly one-word ratings) matched no theme.</p>`;
+  $('quotes').innerHTML = ins.quotes.map(q => `<blockquote>"${esc(q.quote)}"<div class="muted">${q.rating}★ · ${esc(q.theme)} · ${q.date}</div></blockquote>`).join('');
+  $('feeTable').querySelector('tbody').innerHTML = ins.fee_issue.ranking.map((f, i) => `<tr><td>${i === 0 ? '<span class="tag red">Selected</span> ' : ''}${esc(f.fee)}</td><td>${f.mentions}</td><td>${f.confused}</td></tr>`).join('');
+  $('feeEvidence').innerHTML = '<h3>Why this fee: review evidence</h3>' + ins.fee_issue.evidence.map(q => `<blockquote>"${esc(q.quote)}"<div class="muted">${q.rating}★ · ${q.date}</div></blockquote>`).join('');
+  $('pulse').innerHTML = md(r.weekly_pulse.markdown);
+  $('wc').textContent = r.weekly_pulse.word_count + ' / 250 words';
+  $('explainer').innerHTML = md(r.fee_explainer.markdown);
+  $('payload').textContent = JSON.stringify(r.pending_actions, null, 2);
+  $('results').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function decide(decision, btn) {
+  $('gateErr').textContent = '';
+  const reviewer = $('reviewer').value.trim();
+  if (!reviewer) { $('gateErr').textContent = 'Add your name first.'; return; }
+  busy(btn, true, decision === 'approve' ? 'Running tools…' : 'Rejecting…');
+  try {
+    const r = await call('/approve', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ run_id: run.run_id, decision, reviewer, to: $('to').value.trim() }) });
+    $('approveBtn').disabled = true; $('rejectBtn').disabled = true; $('gate').classList.add('done');
+    $('actions').classList.remove('hide');
+    if (decision === 'reject') { setStep(4); $('actionsBody').innerHTML = '<p>Rejected. No tools were called and nothing was written.</p>'; }
+    else {
+      setStep(6);
+      $('actionsBody').innerHTML = `<p>Approved by <b>${esc(r.approved_by)}</b>. Status: <span class="tag green">${esc(r.status)}</span></p>`
+        + r.tool_calls.map(c => `<h3>${esc(c.params.name)} ${c.result.ok ? '<span class="tag green">done</span>' : '<span class="tag bad">failed</span>'}</h3><pre>${esc(JSON.stringify(c.result, null, 2))}</pre>`).join('')
+        + '<div class="row"><button class="btn ghost" onclick="go(\'notes\')">Open Notes doc</button><button class="btn ghost" onclick="go(\'drafts\')">Open email draft</button></div>';
+    }
+  } catch (e) { $('gateErr').textContent = e.message; }
+  finally { busy(btn, false); if (!$('gate').classList.contains('done')) { $('approveBtn').disabled = false; $('rejectBtn').disabled = false; } else { $('approveBtn').disabled = true; $('rejectBtn').disabled = true; } }
+}
+$('approveBtn').onclick = e => decide('approve', e.currentTarget);
+$('rejectBtn').onclick = e => decide('reject', e.currentTarget);
+
+async function loadNotes() {
+  const { entries } = await call('/data?view=notes');
+  $('doc').innerHTML = '<h1>Weekly Product Pulse — Notes</h1><p class="muted">Shared log. Each approved run appends one entry with: date, top_themes, weekly_pulse, identified_fee_issue, explanation_bullets, source_links.</p>'
+    + (entries.length ? entries.map(e => {
+      const x = e.entry;
+      return `<div class="entry"><h2>${esc(x.date)} · entry #${e.id}</h2><p class="muted">Appended after approval by ${esc(e.approved_by)} · run #${e.run_id} · ${new Date(e.created_at).toLocaleString()}</p>
+        <p><b>top_themes:</b> ${x.top_themes.map(t => `${esc(t.theme)} (${t.reviews}, ${t.share_pct}%)`).join('; ')}</p>
+        <p><b>identified_fee_issue:</b> ${esc(x.identified_fee_issue)}</p>
+        <p><b>weekly_pulse:</b></p><div class="md" style="border-left:3px solid var(--line);padding-left:12px">${md(x.weekly_pulse)}</div>
+        <p><b>explanation_bullets:</b></p><ul>${x.explanation_bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>
+        <p><b>source_links:</b></p><ul>${x.source_links.map(l => `<li><a href="${esc(l)}" target="_blank" rel="noopener">${esc(l)}</a></li>`).join('')}</ul>
+        <details><summary class="muted" style="cursor:pointer">Raw JSON</summary><pre>${esc(JSON.stringify(x, null, 2))}</pre></details></div>`;
+    }).join('') : '<p>No entries yet. Approve a run to append the first one.</p>');
+}
+async function loadDrafts() {
+  const { drafts } = await call('/data?view=drafts');
+  $('draftList').innerHTML = drafts.length ? drafts.map(d => `<div class="mail"><div class="h"><div><b>Subject:</b> ${esc(d.subject)}</div><div><b>To:</b> ${esc(d.to_address || '(not set)')}</div><div><span class="tag amber">${esc(d.status)}</span> <span class="muted">run #${d.run_id} · ${new Date(d.created_at).toLocaleString()}</span></div></div>
+    <div class="bd">${esc(d.body)}</div>
+    <div class="h row"><button class="btn ghost" data-copy="${d.id}">Copy text</button><a class="btn ghost" style="text-decoration:none" href="mailto:${encodeURIComponent(d.to_address || '')}?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body.slice(0, 1800))}">Open in mail app</a></div></div>`).join('')
+    : '<p class="muted">No drafts yet. Approve a run to create one.</p>';
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
+    const d = drafts.find(x => String(x.id) === b.dataset.copy);
+    navigator.clipboard.writeText('Subject: ' + d.subject + '\n\n' + d.body).then(() => { b.textContent = 'Copied'; });
+  });
+}
+async function loadLog() {
+  const [{ runs }, { tools }] = await Promise.all([call('/data?view=log'), call('/data?view=tools')]);
+  $('logTable').querySelector('tbody').innerHTML = runs.map(r => `<tr><td>#${r.id}</td><td>${new Date(r.created_at).toLocaleString()}</td><td>${esc(r.source)}</td><td><span class="tag ${r.status.startsWith('approved') ? 'green' : r.status === 'rejected' ? 'bad' : 'amber'}">${esc(r.status)}</span></td><td>${esc(r.reviewer || '—')}</td><td>${r.tool_calls}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No runs yet.</td></tr>';
+  $('toolsList').textContent = JSON.stringify(tools, null, 2);
+}
+function go(tab) {
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  ['run', 'notes', 'drafts', 'log'].forEach(t => $('tab-' + t).classList.toggle('hide', t !== tab));
+  const loaders = { notes: loadNotes, drafts: loadDrafts, log: loadLog };
+  if (loaders[tab]) loaders[tab]().catch(e => alert(e.message));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
+</script>
+</body>
+</html>

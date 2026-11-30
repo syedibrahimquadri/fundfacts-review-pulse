@@ -1,0 +1,127 @@
+{
+  "scope": {
+    "count": 1140,
+    "from": "2026-09-08",
+    "to": "2026-11-29",
+    "avg_rating": 3.4,
+    "window_note": ""
+  },
+  "themes": [
+    {
+      "key": "ease_features",
+      "name": "Ease of use & investing features",
+      "count": 345,
+      "mentions": 469,
+      "avg_rating": 4.5,
+      "share": 42
+    },
+    {
+      "key": "support",
+      "name": "Customer support & account issues",
+      "count": 160,
+      "mentions": 237,
+      "avg_rating": 1.8,
+      "share": 19
+    },
+    {
+      "key": "app_performance",
+      "name": "App speed, glitches & order execution",
+      "count": 144,
+      "mentions": 227,
+      "avg_rating": 2.6,
+      "share": 17
+    },
+    {
+      "key": "charges_fees",
+      "name": "Charges, brokerage & hidden fees",
+      "count": 90,
+      "mentions": 114,
+      "avg_rating": 2.5,
+      "share": 11
+    },
+    {
+      "key": "withdrawals",
+      "name": "Withdrawals & money stuck or delayed",
+      "count": 89,
+      "mentions": 161,
+      "avg_rating": 2.1,
+      "share": 11
+    }
+  ],
+  "top3": [
+    "Ease of use & investing features",
+    "Customer support & account issues",
+    "App speed, glitches & order execution"
+  ],
+  "quotes": [
+    {
+      "theme": "Ease of use & investing features",
+      "review_id": "ea78baf0-877a-440f-b766-cc18bb1f6497",
+      "rating": 5,
+      "date": "2026-09-28",
+      "quote": "Groww is a simple and user-friendly investment app. The interface is clean, investing in mutual funds and stocks is straightforward, and tracking investments is convenient. …"
+    },
+    {
+      "theme": "Customer support & account issues",
+      "review_id": "d59c592a-edf3-4618-9b28-1143224bb356",
+      "rating": 1,
+      "date": "2026-09-17",
+      "quote": "… complaint raised thrice through email still no response.. no communication about the status of new account opening.. frustrated"
+    },
+    {
+      "theme": "App speed, glitches & order execution",
+      "review_id": "93451950-99c0-4882-a2f6-e21c757a3cc0",
+      "rating": 1,
+      "date": "2026-09-21",
+      "quote": "… Charts and chart properties often don’t open properly, and F&O trading/options are also not working smoothly. Because of these issues, I have suffered significant financial losses. …"
+    }
+  ],
+  "fee_issue": {
+    "fee_key": "trade_charges",
+    "fee_name": "Brokerage and charges on stock trades",
+    "mentions": 62,
+    "confused_mentions": 33,
+    "ranking": [
+      {
+        "fee": "Brokerage and charges on stock trades",
+        "mentions": 62,
+        "confused": 33
+      },
+      {
+        "fee": "MTF interest and pledge charges",
+        "mentions": 11,
+        "confused": 3
+      },
+      {
+        "fee": "Account opening, maintenance and DDPI charges",
+        "mentions": 8,
+        "confused": 2
+      },
+      {
+        "fee": "Mutual fund charges (exit load, stamp duty, expense ratio)",
+        "mentions": 4,
+        "confused": 3
+      }
+    ],
+    "evidence": [
+      {
+        "review_id": "2c7dcabf-fbb6-4e3e-9213-d64d2ef670a4",
+        "rating": 3,
+        "date": "2026-11-09",
+        "quote": "… Customers should be able to see the complete brokerage, transaction charges, taxes, and total deductions before confirming every order."
+      },
+      {
+        "review_id": "31811867-bb62-42ea-bf6a-a8e4b68d0dd1",
+        "rating": 1,
+        "date": "2026-11-20",
+        "quote": "… It also charges very high brokerage fees. It's a third-class app. If someone asks me to rate this app, I wouldn't even give it 0 stars because of such a terrible experience. Totally disappointing app!"
+      },
+      {
+        "review_id": "e5a26b3d-b106-4ef9-96a9-09104f4c74fb",
+        "rating": 1,
+        "date": "2026-11-09",
+        "quote": "Grow charges excessively high fees for F&O trading, including brokerage, platform charges, and other hidden costs. Please review your charges and try to offer more competitive pricing. …"
+      }
+    ]
+  }
+}

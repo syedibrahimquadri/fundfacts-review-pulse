@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-30",
+  "top_themes": [
+    {
+      "theme": "Ease of use & investing features",
+      "reviews": 345,
+      "share_pct": 42,
+      "avg_rating": 4.5
+    },
+    {
+      "theme": "Customer support & account issues",
+      "reviews": 160,
+      "share_pct": 19,
+      "avg_rating": 1.8
+    },
+    {
+      "theme": "App speed, glitches & order execution",
+      "reviews": 144,
+      "share_pct": 17,
+      "avg_rating": 2.6
+    }
+  ],
+  "weekly_pulse": "# Groww Weekly Product Pulse — 2026-11-30\n1140 Play Store reviews, 2026-09-08 to 2026-11-29. Avg rating 3.4★.\n\n## Top themes\n1. **Ease of use & investing features** — 345 reviews (42%), 4.5★. Praise for a simple UI, with requests for more features.\n2. **Customer support & account issues** — 160 reviews (19%), 1.8★. Bot-first support, repeated explanations, tickets left unresolved.\n3. **App speed, glitches & order execution** — 144 reviews (17%), 2.6★. Lag, stuck orders and slow loading during volatile markets.\n\n## What users say\n> \"Groww is a simple and user-friendly investment app. The interface is clean, investing in mutual funds and stocks is straightforward, and tracking …\" (5★)\n> \"… complaint raised thrice through email still no response.. no communication about the status of new account opening.. frustrated\" (1★)\n> \"… Charts and chart properties often don’t open properly, and F&O trading/options are also not working smoothly. …\" (1★)\n\n## Key observation\nUsers like the product (4.5★ on ease of use & investing features) but customer support & account issues pulls ratings down (1.8★). The most-questioned charge is brokerage and charges on stock trades (62 reviews): users get less money than expected after a trade.\n\n## Action ideas\n1. Offer a human agent after two failed bot replies on money-related tickets.\n2. Track order-placement latency at market open and alert on spikes.\n3. Add the charges explainer to the order screen and Help, and give support the same snippet.",
+  "identified_fee_issue": "Brokerage and charges on stock trades: 62 reviews mention it, 33 of them with confusion or complaint language.",
+  "explanation_bullets": [
+    "Groww's brokerage on a stock order is 0.1% of the order value or ₹20, whichever is lower, with a minimum of ₹5 per executed order.",
+    "Each trade also carries statutory charges that Groww collects for the government and exchanges: STT, exchange transaction charges, SEBI turnover charges, and stamp duty on buy orders.",
+    "When you sell shares held in your demat account, a DP charge applies: ₹20 per sale (₹3.50 depository + ₹16.50 Groww), or ₹19.75 for women investors. Below ₹100 sale value, only the depository part is charged.",
+    "GST at 18% is added on brokerage, DP charges, exchange transaction charges and SEBI turnover charges.",
+    "Because these are taken out of the sale amount, the money credited after selling can be lower than the price gain shown, most visibly on small trades.",
+    "Intraday sells have no DP charge, and account opening and yearly maintenance are ₹0."
+  ],
+  "source_links": [
+    "https://groww.in/pricing",
+    "https://groww.in/help/stocks,-f&o,-ipo-&-mtf/sx-margin/what-are-dp-charges-depository-participant-charges-1"
+  ]
+}

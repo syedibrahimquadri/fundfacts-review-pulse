@@ -1,0 +1,5 @@
+name = "FundFacts Review Pulse"
+
+[ai]
+required = false
+description = "Optional. Writes the theme summaries, key observation and action ideas. Without a key the app uses its rule-based summaries. Any Claude, OpenAI or Gemini key works."
