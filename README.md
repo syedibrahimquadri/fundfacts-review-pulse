@@ -4,7 +4,8 @@ Milestone 5: an AI workflow that turns Groww Play Store reviews into a weekly pr
 
 **Product:** Groww, the app behind [FundFacts](https://newai-iota-indol.vercel.app/) (Milestone 4). FundFacts answers questions on 15 HDFC Mutual Fund schemes using Groww scheme pages.
 
-- **Working prototype:** https://fundfacts-review.hatchable.site
+- **Working prototype:** https://syedibrahimquadri.github.io/fundfacts-review-pulse/ (runs in the browser on 1,333 real reviews; no login, no server)
+- **Full version with live Play Store fetch (Hatchable):** https://fundfacts-review.hatchable.site
 - **n8n workflow:** [`n8n/fundfacts_review_pulse_workflow.json`](n8n/fundfacts_review_pulse_workflow.json)
 
 ---
@@ -59,7 +60,7 @@ Exit load (the brief's example) barely appears in Groww reviews, so the workflow
 
 ## Where the approval happens
 
-**Hosted prototype:** Step 4 on the Run page. After the analysis, a yellow **Approval required** panel shows the exact JSON payloads for both tool calls. Nothing is written until you enter your name and click **Approve and run actions**. **Reject** ends the run with no writes. Each run can only be decided once, and every decision and tool call is recorded in the **Approval log** tab.
+**Prototype:** Step 4 on the Run page. After the analysis, a yellow **Approval required** panel shows the exact JSON payloads for both tool calls. Nothing is written until you enter your name and click **Approve and run actions**. **Reject** ends the run with no writes. Each run can only be decided once, and every decision and tool call is recorded in the **Approval log** tab.
 
 **n8n:** the **Approval gate** node (a Form page). The execution pauses there and shows the full pulse, explainer, themes and fee scores. Choose *Approve* or *Reject* and enter your name. Only *Approve* reaches the **MCP: Append to Google Doc** and **MCP: Create Gmail draft** nodes.
 
@@ -67,15 +68,15 @@ Exit load (the brief's example) barely appears in Groww reviews, so the workflow
 
 ## How to run
 
-### Option A: hosted prototype (no setup)
+### Option A: prototype in the browser (no setup)
 
-1. Open https://fundfacts-review.hatchable.site
-2. Click **Fetch live reviews (last 12 weeks)**, or upload a CSV (for example `data/groww_playstore_reviews_12w.csv`)
+1. Open https://syedibrahimquadri.github.io/fundfacts-review-pulse/
+2. Click **Analyse Groww reviews (last 12 weeks)**, or upload your own reviews CSV
 3. Review the themes, quotes, fee signal, pulse and explainer
 4. Enter your name, then click **Approve and run actions**
 5. Open the **Notes doc** tab (the appended entry) and the **Email drafts** tab (the draft, with Copy and Open-in-mail buttons)
 
-AI summaries are optional. To turn them on, add a Claude, Gemini or OpenAI key on the project's Setup page. Without a key, the rule-based summaries are used, as shown in the screenshots.
+This page (`index.html`) is a single file built by `scripts/build_static.mjs`. It runs the same engine as the other versions. Approvals, the notes doc and the email drafts are saved in your browser. The Hatchable version adds a live Google Play fetch and optional AI summaries.
 
 ### Option B: n8n (real Google Docs + Gmail)
 
@@ -102,7 +103,7 @@ node scripts/build_n8n.mjs                                                      
 
 | Deliverable | File |
 |-------------|------|
-| Working prototype | https://fundfacts-review.hatchable.site |
+| Working prototype | https://syedibrahimquadri.github.io/fundfacts-review-pulse/ |
 | Weekly product pulse | [`outputs/weekly_pulse.md`](outputs/weekly_pulse.md) |
 | Fee explainer | [`outputs/fee_explainer.md`](outputs/fee_explainer.md) |
 | Notes/Doc entry (appended JSON) | [`outputs/notes_entry.json`](outputs/notes_entry.json), [`screenshots/notes_doc_appended_entry.png`](screenshots/notes_doc_appended_entry.png) |
@@ -116,10 +117,11 @@ node scripts/build_n8n.mjs                                                      
 ## Repo layout
 
 ```
+index.html              browser-only prototype for GitHub Pages (generated)
 engine/engine.js        shared logic: parsing, themes, quotes, fee detection, pulse, explainer
 app/                    hosted prototype (Hatchable): api/, lib/, public/, migrations/
 n8n/                    importable n8n workflow (generated)
-scripts/                build_n8n.mjs, run_local.mjs, fetch_reviews.py
+scripts/                build_n8n.mjs, build_static.mjs, run_local.mjs, fetch_reviews.py
 data/                   reviews CSV
 outputs/                generated pulse, explainer, notes entry, email draft
 screenshots/            prototype screenshots
