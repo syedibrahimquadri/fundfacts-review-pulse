@@ -1,0 +1,492 @@
+{
+  "name": "FundFacts Review Pulse (Groww, no-form approval): reviews → weekly pulse + fee explainer (approval-gated)",
+  "nodes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Start: click Execute workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1200,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -960,
+        300
+      ],
+      "notes": "Edit these values. data_source: csv (reviews CSV at csv_url) or live (fetch from Google Play).",
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "00000000-0000-4000-8000-000000000036",
+              "name": "data_source",
+              "type": "string",
+              "value": "csv"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000037",
+              "name": "csv_url",
+              "type": "string",
+              "value": "https://raw.githubusercontent.com/syedibrahimquadri/fundfacts-review-pulse/main/data/groww_playstore_reviews_12w.csv"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000031",
+              "name": "llm_base_url",
+              "type": "string",
+              "value": "https://generativelanguage.googleapis.com/v1beta/openai"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000032",
+              "name": "llm_model",
+              "type": "string",
+              "value": "gemini-3.5-flash"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000033",
+              "name": "google_doc_url",
+              "type": "string",
+              "value": "PASTE_YOUR_GOOGLE_DOC_URL"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000034",
+              "name": "email_to",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000035",
+              "name": "window_weeks",
+              "type": "number",
+              "value": 12
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Load reviews",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ===== Shared review engine (generated from engine/engine.js) =====\n// FundFacts Review Pulse engine (Groww app reviews).\n// Pure JavaScript with no dependencies. The same code runs in the hosted app\n// (Hatchable) and inside the n8n Code nodes (inlined by scripts/build_n8n.mjs).\n\nconst PRODUCT = 'Groww';\nconst APP_ID = 'com.nextbillion.groww';\nconst LAST_CHECKED = '2026-11-30';\nconst WINDOW_WEEKS = 12;\n\n// ---------------------------------------------------------------------------\n// 1. CSV parsing (handles quotes, commas and newlines inside fields)\n// ---------------------------------------------------------------------------\nfunction parseCSV(text) {\n  const rows = [];\n  let row = [], field = '', i = 0, q = false;\n  text = String(text || '').replace(/^\\uFEFF/, '');\n  while (i < text.length) {\n    const c = text[i];\n    if (q) {\n      if (c === '\"') { if (text[i + 1] === '\"') { field += '\"'; i++; } else q = false; }\n      else field += c;\n    } else if (c === '\"') q = true;\n    else if (c === ',') { row.push(field); field = ''; }\n    else if (c === '\\n' || c === '\\r') {\n      if (c === '\\r' && text[i + 1] === '\\n') i++;\n      row.push(field); field = '';\n      if (row.some(v => v !== '')) rows.push(row);\n      row = [];\n    } else field += c;\n    i++;\n  }\n  row.push(field);\n  if (row.some(v => v !== '')) rows.push(row);\n  if (!rows.length) return [];\n  const head = rows[0].map(h => h.trim().toLowerCase());\n  return rows.slice(1).map(r => Object.fromEntries(head.map((h, j) => [h, (r[j] || '').trim()])));\n}\n\nfunction toCSV(reviews) {\n  const esc = v => { const s = v == null ? '' : String(v); return /[\",\\n\\r]/.test(s) ? '\"' + s.replace(/\"/g, '\"\"') + '\"' : s; };\n  const cols = ['review_id', 'date', 'rating', 'thumbs_up', 'app_version', 'review_text'];\n  return [cols.join(',')].concat(reviews.map(r => [r.id, r.date, r.rating, r.thumbs, r.version, r.text].map(esc).join(','))).join('\\n');\n}\n\n// Accepts the common column names from Play Store / App Store exports.\nfunction normalizeReviews(rows) {\n  const pick = (o, keys) => { for (const k of keys) if (o[k] != null && o[k] !== '') return o[k]; return ''; };\n  const seen = new Set();\n  const out = [];\n  rows.forEach((o, idx) => {\n    const text = pick(o, ['review_text', 'content', 'review', 'text', 'body', 'comment']).replace(/\\s+/g, ' ').trim();\n    if (!text) return;\n    const key = text.toLowerCase();\n    if (seen.has(key)) return;\n    seen.add(key);\n    const rawDate = pick(o, ['date', 'at', 'review_date', 'created_at', 'timestamp']);\n    const d = rawDate ? new Date(/^\\d{10}$/.test(rawDate) ? Number(rawDate) * 1000 : rawDate) : null;\n    out.push({\n      id: pick(o, ['review_id', 'reviewid', 'id']) || 'R' + String(idx + 1).padStart(4, '0'),\n      text,\n      rating: Number(pick(o, ['rating', 'score', 'stars'])) || null,\n      date: d && !isNaN(d) ? d.toISOString().slice(0, 10) : '',\n      thumbs: Number(pick(o, ['thumbs_up', 'thumbsupcount', 'thumbs', 'helpful'])) || 0,\n      version: pick(o, ['app_version', 'version', 'reviewcreatedversion']),\n    });\n  });\n  return out;\n}\n\nfunction filterWindow(reviews, weeks = WINDOW_WEEKS, today = new Date()) {\n  const dated = reviews.filter(r => r.date);\n  if (!dated.length) return { reviews, from: '', to: '', note: 'No dates in file; all reviews used.' };\n  let end = today;\n  const cutoff = d => new Date(d.getTime() - weeks * 7 * 864e5);\n  let inWin = dated.filter(r => new Date(r.date) >= cutoff(end) && new Date(r.date) <= end);\n  let note = '';\n  if (!inWin.length) { // old export: anchor the window on the newest review instead\n    end = new Date(dated.map(r => r.date).sort().pop());\n    inWin = dated.filter(r => new Date(r.date) >= cutoff(end));\n    note = 'No reviews in the last ' + weeks + ' weeks from today; window anchored on the newest review.';\n  }\n  const ds = inWin.map(r => r.date).sort();\n  return { reviews: inWin, from: ds[0], to: ds[ds.length - 1], note };\n}\n\n// ---------------------------------------------------------------------------\n// 2. Theme clustering (max 5 themes, keyword signals with word boundaries)\n// ---------------------------------------------------------------------------\nconst THEMES = [\n  { key: 'charges_fees', name: 'Charges, brokerage & hidden fees',\n    terms: ['brokerage', 'charges', 'charge', 'charged', 'fee', 'fees', 'hidden', 'dp charge', 'dp charges', 'gst', 'stt', 'tax', 'taxes', 'expensive', 'costly', 'deduction', 'deductions', 'contract note', 'amc', 'maintenance charges', 'pledge', 'interest', 'exit load', 'stamp duty', 'expense ratio', 'overcharging', 'commission'] },\n  { key: 'withdrawals', name: 'Withdrawals & money stuck or delayed',\n    terms: ['withdraw', 'withdrawal', 'withdrawals', 'credited', 'not credited', 'deducted', 'money stuck', 'stuck', 'pending', 'settlement', 'bank account', 'add money', 'us stocks', 'payout', 'refund', 'redeem', 'redemption', 'days', 'my money', 'funds'] },\n  { key: 'support', name: 'Customer support & account issues',\n    terms: ['customer care', 'customer support', 'customer service', 'support', 'chat', 'ticket', 'executive', 'agent', 'response', 'no response', 'kyc', 'blocked', 'account', 'verification', 'complaint', 'call', 'email', 'resolve', 'resolved', 'help'] },\n  { key: 'app_performance', name: 'App speed, glitches & order execution',\n    terms: ['slow', 'lag', 'lagging', 'crash', 'crashed', 'hang', 'glitch', 'bug', 'loading', 'order', 'execution', 'executed', 'stop loss', 'sl', 'square off', 'chart', 'charts', 'freeze', 'not working', 'login', 'otp', 'tpin', 'update', 'option chain', 'technical'] },\n  { key: 'ease_features', name: 'Ease of use & investing features',\n    terms: ['easy', 'user friendly', 'user-friendly', 'simple', 'beginner', 'beginners', 'ui', 'interface', 'mutual fund', 'mutual funds', 'sip', 'ipo', 'f&o', 'fno', 'feature', 'features', 'good app', 'best app', 'nice app', 'smooth'] },\n];\n\nconst reCache = {};\nfunction termRegex(t) {\n  return reCache[t] || (reCache[t] = new RegExp('(^|[^a-z0-9])' + t.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/ /g, '\\\\s+') + '(?=$|[^a-z0-9])', 'i'));\n}\nfunction countHits(text, terms) { let n = 0; for (const t of terms) if (termRegex(t).test(text)) n++; return n; }\n\nfunction clusterThemes(reviews) {\n  const themes = THEMES.map(t => ({ key: t.key, name: t.name, count: 0, mentions: 0, avg_rating: 0, review_ids: [], _r: 0 }));\n  let untagged = 0;\n  for (const r of reviews) {\n    const hits = THEMES.map(t => countHits(r.text, t.terms));\n    hits.forEach((h, i) => { if (h) themes[i].mentions++; });\n    const best = Math.max(...hits);\n    if (!best) { r.theme = null; untagged++; continue; }\n    const idx = hits.indexOf(best);\n    r.theme = THEMES[idx].key;\n    r.hits = best;\n    const th = themes[idx];\n    th.count++; th.review_ids.push(r.id); if (r.rating) th._r += r.rating;\n  }\n  const tagged = reviews.length - untagged;\n  for (const th of themes) {\n    th.avg_rating = th.count ? Math.round((th._r / th.count) * 10) / 10 : null;\n    th.share = tagged ? Math.round((th.count / tagged) * 100) : 0;\n    delete th._r;\n  }\n  themes.sort((a, b) => b.count - a.count);\n  return { themes, top3: themes.slice(0, 3), tagged, untagged };\n}\n\n// ---------------------------------------------------------------------------\n// 3. Real user quotes (verbatim excerpts, one per top theme)\n// ---------------------------------------------------------------------------\nfunction excerpt(text, maxWords = 40) {\n  const words = text.split(/\\s+/);\n  if (words.length <= maxWords) return text;\n  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text];\n  let out = '';\n  for (const s of sentences) {\n    if ((out + s).split(/\\s+/).length > maxWords) break;\n    out += s;\n  }\n  if (out.trim().split(/\\s+/).length < Math.ceil(maxWords * 0.6)) out = words.slice(0, maxWords).join(' ');\n  return out.trim() + ' …';\n}\n\n// Excerpt that starts at the sentence most relevant to the theme/fee (still verbatim).\nfunction focusedExcerpt(text, test, maxWords = 35) {\n  if (text.split(/\\s+/).length <= maxWords) return text;\n  const sentences = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text]).map(x => x.trim()).filter(Boolean);\n  let best = 0, bestScore = -1;\n  sentences.forEach((x, i) => { const sc = test(x); if (sc > bestScore) { bestScore = sc; best = i; } });\n  const tail = sentences.slice(best).join(' ');\n  const body = excerpt(tail, maxWords);\n  return (best > 0 ? '… ' : '') + body;\n}\n\nfunction pickQuotes(reviews, top3, used = new Set()) {\n  const quotes = [];\n  for (const th of top3) {\n    const cands = reviews.filter(r => r.theme === th.key && !used.has(r.id))\n      .map(r => {\n        const wc = r.text.split(/\\s+/).length;\n        const lenScore = wc >= 12 && wc <= 70 ? 2 : wc >= 8 ? 1 : -3;\n        const lowStar = r.rating && r.rating <= 2 ? 1.5 : 0;\n        return { r, s: r.hits * 2 + lenScore + lowStar + Math.log10((r.thumbs || 0) + 1) };\n      })\n      .sort((a, b) => b.s - a.s);\n    if (!cands.length) continue;\n    const r = cands[0].r;\n    used.add(r.id);\n    const terms = THEMES.find(t => t.key === th.key).terms;\n    quotes.push({ theme: th.name, review_id: r.id, rating: r.rating, date: r.date, quote: focusedExcerpt(r.text, x => countHits(x, terms), 28) });\n  }\n  return quotes;\n}\n\n// ---------------------------------------------------------------------------\n// 4. Fee confusion detection + vetted fact sheets (official sources)\n// ---------------------------------------------------------------------------\nconst SRC = {\n  pricing: { title: 'Groww pricing (official)', url: 'https://groww.in/pricing', official: true },\n  dp: { title: 'Groww Help: What are DP charges?', url: 'https://groww.in/help/stocks,-f&o,-ipo-&-mtf/sx-margin/what-are-dp-charges-depository-participant-charges-1', official: true },\n  stocks: { title: 'Groww pricing: stocks', url: 'https://groww.in/pricing/stocks', official: true },\n  mfCharges: { title: 'Groww Help: What are the charges for mutual fund investments?', url: 'https://groww.in/help/mutual-funds/searchable/what-are-the-charges-for-mutual-fund-investments--93', official: true },\n  mfRedeem: { title: 'Groww Help: Are there any charges for withdrawing/redeeming?', url: 'https://groww.in/help/mutual-funds/order/are-there-any-charges-for-withdrawing-redeeming', official: true },\n  amfiTer: { title: 'AMFI: What is Total Expense Ratio?', url: 'https://amfiindia.com/investor-corner/knowledge-center/Expense-Ratio.html', official: true },\n};\n\nconst FEES = [\n  { key: 'trade_charges', name: 'Brokerage and charges on stock trades', title: 'What gets deducted when you buy or sell shares on Groww?',\n    patterns: [/brokerage/i, /\\bdp\\s*(charge|charges|fee|fees)\\b/i, /contract\\s*note/i, /\\b(per[- ]order|transaction|trading|trade|exit|hidden|selling|sell)\\s+charges?\\b/i, /charges?\\s+(are|is|were)\\s+(too\\s+|very\\s+|so\\s+)?high/i, /(high|heavy|hidden)\\s+(brokerage|charges?|fees?)/i],\n    bullets: [\n      'Groww\\'s brokerage on a stock order is 0.1% of the order value or ₹20, whichever is lower, with a minimum of ₹5 per executed order.',\n      'Each trade also carries statutory charges that Groww collects for the government and exchanges: STT, exchange transaction charges, SEBI turnover charges, and stamp duty on buy orders.',\n      'When you sell shares held in your demat account, a DP charge applies: ₹20 per sale (₹3.50 depository + ₹16.50 Groww), or ₹19.75 for women investors. Below ₹100 sale value, only the depository part is charged.',\n      'GST at 18% is added on brokerage, DP charges, exchange transaction charges and SEBI turnover charges.',\n      'Because these are taken out of the sale amount, the money credited after selling can be lower than the price gain shown, most visibly on small trades.',\n      'Intraday sells have no DP charge, and account opening and yearly maintenance are ₹0.',\n    ],\n    links: [SRC.pricing, SRC.dp], extra: [SRC.stocks] },\n  { key: 'mtf_pledge', name: 'MTF interest and pledge charges', title: 'What do MTF and pledging cost on Groww?',\n    patterns: [/\\bmtf\\b/i, /\\bpledge[ds]?\\b|\\bunpledge/i, /square[- ]?off\\s+charges?/i, /margin\\s+(trading|interest)/i],\n    bullets: [\n      'Margin Trading Facility (MTF) interest is 14.95% a year on the amount Groww funds.',\n      'MTF orders carry brokerage of 0.1% of the order value.',\n      'Pledging or unpledging shares costs ₹20 per stock (ISIN) for each pledge or unpledge order.',\n      'If the system squares off an open intraday position, an auto square-off charge of ₹50 per position applies.',\n      'GST at 18% is added on brokerage and auto square-off charges.',\n    ],\n    links: [SRC.pricing, SRC.stocks], extra: [] },\n  { key: 'mf_charges', name: 'Mutual fund charges (exit load, stamp duty, expense ratio)', title: 'What charges apply to mutual funds on Groww?',\n    patterns: [/exit\\s*load/i, /stamp\\s*duty/i, /expense\\s*ratio/i, /\\bter\\b/i, /(mutual\\s*funds?|\\bsip\\b|\\bmf\\b)[^.]{0,40}(charge|fee)/i],\n    bullets: [\n      'Groww charges nothing to invest in or redeem direct mutual funds.',\n      'A fund house may charge an exit load if you redeem before a set period. It is deducted from the amount you receive.',\n      'Stamp duty of 0.005% applies to every mutual fund purchase, including each SIP instalment. It does not apply on redemption.',\n      'The expense ratio is the fund\\'s yearly running cost. It is taken out of the fund\\'s NAV daily, not billed to you separately.',\n      'Exit load and expense ratio differ by fund, so check the fund page before investing or redeeming.',\n    ],\n    links: [SRC.mfCharges, SRC.mfRedeem], extra: [SRC.amfiTer] },\n  { key: 'account_charges', name: 'Account opening, maintenance and DDPI charges', title: 'What does a Groww account cost?',\n    patterns: [/\\bamc\\b/i, /maintenance\\s+charges?/i, /account\\s+opening\\s+charges?/i, /\\bddpi\\b/i],\n    bullets: [\n      'Opening a Groww trading and demat account costs ₹0.',\n      'There is no annual maintenance charge (₹0 a year).',\n      'DDPI, which lets you sell without entering a TPIN each time, is optional and costs ₹100 plus GST.',\n      'GST at 18% applies to DDPI charges.',\n    ],\n    links: [SRC.pricing, SRC.stocks], extra: [] },\n];\n\nconst CONFUSION = /\\b(why|what is|what's|hidden|extra|didn'?t know|not (shown|mentioned|informed|clear|displayed|showing)|suddenly|without (telling|informing|notice|any reason)|unfair|confus\\w*|no reason|less than|lower than|deduct\\w*|contract note|transparen\\w*|scam|cheat\\w*|loot|overcharg\\w*|too (high|much)|very high)\\b/i;\n\nfunction detectFeeIssue(reviews) {\n  const stats = FEES.map(f => ({ key: f.key, name: f.name, mentions: 0, confused: 0, review_ids: [] }));\n  for (const r of reviews) {\n    FEES.forEach((f, i) => {\n      if (f.patterns.some(p => p.test(r.text))) {\n        stats[i].mentions++;\n        stats[i].review_ids.push(r.id);\n        if (CONFUSION.test(r.text)) stats[i].confused++;\n      }\n    });\n  }\n  const score = s => s.mentions + s.confused;\n  stats.sort((a, b) => score(b) - score(a));\n  const top = stats[0];\n  const fee = FEES.find(f => f.key === top.key);\n  const evidence = reviews.filter(r => top.review_ids.includes(r.id))\n    .sort((a, b) => (CONFUSION.test(b.text) - CONFUSION.test(a.text)) || (b.thumbs - a.thumbs))\n    .slice(0, 3)\n    .map(r => ({ review_id: r.id, rating: r.rating, date: r.date, quote: focusedExcerpt(r.text, x => fee.patterns.filter(p => p.test(x)).length * 2 + (CONFUSION.test(x) ? 1 : 0), 35) }));\n  return { fee_key: fee.key, fee_name: fee.name, mentions: top.mentions, confused_mentions: top.confused, ranking: stats.map(s => ({ fee: s.name, mentions: s.mentions, confused: s.confused })), evidence };\n}\n\nfunction buildExplainer(feeKey, lastChecked = LAST_CHECKED) {\n  const fee = FEES.find(f => f.key === feeKey) || FEES[0];\n  const bullets = fee.bullets.slice(0, 6);\n  const links = fee.links.slice(0, 2);\n  const md = [\n    `### ${fee.title}`,\n    ...bullets.map(b => `- ${b}`),\n    '',\n    'Sources:',\n    ...links.map(l => `- ${l.title}: ${l.url}${l.official ? '' : ' (news report)'}`),\n    '',\n    `Last checked: ${lastChecked}`,\n  ].join('\\n');\n  return { fee_name: fee.name, bullets, source_links: links.map(l => l.url), sources: links, extra_sources: fee.extra, last_checked: lastChecked, markdown: md };\n}\n\n// ---------------------------------------------------------------------------\n// 5. Weekly pulse (<=250 words) — template, optionally overridden by LLM text\n// ---------------------------------------------------------------------------\nconst DEFAULT_SUMMARY = {\n  charges_fees: 'Users see deductions on sells they cannot explain and call brokerage high.',\n  withdrawals: 'Withdrawals and added money take days to credit, with no clear status.',\n  support: 'Bot-first support, repeated explanations, tickets left unresolved.',\n  app_performance: 'Lag, stuck orders and slow loading during volatile markets.',\n  ease_features: 'Praise for a simple UI, with requests for more features.',\n};\nconst DEFAULT_ACTIONS = {\n  charges_fees: 'Show a full charge break-up (brokerage, DP, STT, GST) before the user confirms a sell.',\n  withdrawals: 'Show a withdrawal tracker with the expected credit date and the reason for any delay.',\n  support: 'Offer a human agent after two failed bot replies on money-related tickets.',\n  app_performance: 'Track order-placement latency at market open and alert on spikes.',\n  ease_features: 'Keep the simple UI and add requested tools behind an \"Advanced\" toggle.',\n};\n\nfunction wordCount(s) { return (String(s).match(/\\S+/g) || []).length; }\n\nfunction buildPulse(ctx, llm) {\n  const { scope, top3, quotes, feeIssue, weekOf } = ctx;\n  const sum = k => (llm && llm.theme_summaries && llm.theme_summaries[k]) || DEFAULT_SUMMARY[k];\n  // Actions and the observation focus on complaint themes (avg rating below 3.5), not praise.\n  const complaints = (ctx.themes || top3).filter(t => t.count && t.avg_rating !== null && t.avg_rating < 3.5);\n  const c1 = complaints[0] || top3[0], c2 = complaints[1] || top3[1];\n  const obs = (llm && llm.key_observation) ||\n    (c1.key === top3[0].key\n      ? `${c1.name} is the biggest complaint (${c1.count} reviews, ${c1.avg_rating}★). The most-questioned charge is ${feeIssue.fee_name.toLowerCase()} (${feeIssue.mentions} reviews): users get less money than expected after a trade and cannot tell why.`\n      : `Users like the product (${top3[0].avg_rating}★ on ${top3[0].name.toLowerCase()}) but ${c1.name.toLowerCase()} pulls ratings down (${c1.avg_rating}★). The most-questioned charge is ${feeIssue.fee_name.toLowerCase()} (${feeIssue.mentions} reviews): users get less money than expected after a trade.`);\n  const actions = (llm && Array.isArray(llm.actions) && llm.actions.length === 3) ? llm.actions\n    : [DEFAULT_ACTIONS[c1.key], DEFAULT_ACTIONS[c2.key], `Add the charges explainer to the order screen and Help, and give support the same snippet.`];\n  const build = (qWords) => [\n    `# ${PRODUCT} Weekly Product Pulse — ${weekOf}`,\n    `${scope.count} Play Store reviews, ${scope.from} to ${scope.to}. Avg rating ${scope.avg_rating}★.`,\n    '',\n    '## Top themes',\n    ...top3.map((t, i) => `${i + 1}. **${t.name}** — ${t.count} reviews (${t.share}%), ${t.avg_rating}★. ${sum(t.key)}`),\n    '',\n    '## What users say',\n    ...quotes.map(q => `> \"${excerpt(q.quote.replace(/ …$/, ''), qWords)}\" (${q.rating}★)`),\n    '',\n    '## Key observation',\n    obs,\n    '',\n    '## Action ideas',\n    ...actions.map((a, i) => `${i + 1}. ${a}`),\n  ].join('\\n');\n  let md = '';\n  for (const q of [28, 22, 16, 12]) { md = build(q); if (wordCount(md) <= 250) break; }\n  return { markdown: md, word_count: wordCount(md), actions, key_observation: obs };\n}\n\n// Prompt for the optional LLM step (controlled summarisation, JSON only)\nfunction llmPrompt(ctx) {\n  const lines = ctx.top3.map(t => {\n    const samples = ctx.reviews.filter(r => r.theme === t.key).slice(0, 8).map(r => `- (${r.rating}★) ${excerpt(r.text, 45)}`).join('\\n');\n    return `THEME ${t.key} \"${t.name}\" — ${t.count} reviews, avg ${t.avg_rating}★\\n${samples}`;\n  }).join('\\n\\n');\n  const system = 'You are a product analyst. Write only from the reviews given. No invented numbers. Plain, simple English. Return JSON only.';\n  const user = `Product: ${PRODUCT}. Fee most questioned in reviews: ${ctx.feeIssue.fee_name} (${ctx.feeIssue.mentions} mentions).\\n\\n${lines}\\n\\nReturn JSON: {\"theme_summaries\": {\"<theme key>\": \"<one sentence, max 22 words, what users complain about>\"}, \"key_observation\": \"<max 40 words: what is going wrong or trending>\", \"actions\": [\"<3 concrete product actions for the complaint themes and the fee confusion, max 25 words each>\"]}`;\n  return { system, user };\n}\n\nfunction validateLLM(raw, ctx) {\n  try {\n    const j = typeof raw === 'string' ? JSON.parse(raw.replace(/^```(json)?|```$/gm, '').trim()) : raw;\n    const ok = j && j.theme_summaries && typeof j.key_observation === 'string' && Array.isArray(j.actions) && j.actions.length === 3;\n    if (!ok) return null;\n    for (const t of ctx.top3) if (typeof j.theme_summaries[t.key] !== 'string') return null;\n    // Numbers in the AI text must exist in the input stats (guards against invented figures)\n    const allowed = new Set([ctx.scope.count, ...(ctx.themes || ctx.top3).flatMap(t => [t.count, t.share, t.avg_rating]), ctx.feeIssue.mentions, ctx.feeIssue.confused_mentions].map(String));\n    const txt = JSON.stringify(j);\n    const nums = (txt.match(/\\b\\d+(\\.\\d+)?%?/g) || []).map(n => n.replace('%', ''));\n    if (nums.some(n => !allowed.has(n) && !['1', '2', '3', '10', '5'].includes(n))) return null;\n    return j;\n  } catch (e) { return null; }\n}\n\n// ---------------------------------------------------------------------------\n// 6. Full run: reviews -> insights -> outputs -> MCP payloads\n// ---------------------------------------------------------------------------\nfunction analyze(rawReviews, opts = {}) {\n  const today = opts.today ? new Date(opts.today) : new Date();\n  const win = filterWindow(rawReviews, opts.weeks || WINDOW_WEEKS, today);\n  const reviews = win.reviews;\n  if (reviews.length < 10) throw new Error('Need at least 10 reviews in the window, found ' + reviews.length);\n  const rated = reviews.filter(r => r.rating);\n  const scope = { count: reviews.length, from: win.from, to: win.to, avg_rating: rated.length ? Math.round(rated.reduce((s, r) => s + r.rating, 0) / rated.length * 10) / 10 : 'n/a', window_note: win.note };\n  const cl = clusterThemes(reviews);\n  const quotes = pickQuotes(reviews, cl.top3);\n  const feeIssue = detectFeeIssue(reviews);\n  const weekOf = today.toISOString().slice(0, 10);\n  return { scope, themes: cl.themes, top3: cl.top3, tagged: cl.tagged, untagged: cl.untagged, quotes, feeIssue, weekOf, reviews };\n}\n\nfunction finalize(ctx, llmRaw) {\n  const llm = llmRaw ? validateLLM(llmRaw, ctx) : null;\n  const pulse = buildPulse(ctx, llm);\n  const explainer = buildExplainer(ctx.feeIssue.fee_key);\n  const date = ctx.weekOf;\n  const notesEntry = {\n    date,\n    top_themes: ctx.top3.map(t => ({ theme: t.name, reviews: t.count, share_pct: t.share, avg_rating: t.avg_rating })),\n    weekly_pulse: pulse.markdown,\n    identified_fee_issue: `${ctx.feeIssue.fee_name}: ${ctx.feeIssue.mentions} reviews mention it, ${ctx.feeIssue.confused_mentions} of them with confusion or complaint language.`,\n    explanation_bullets: explainer.bullets,\n    source_links: explainer.source_links,\n  };\n  const subject = `Weekly Product Pulse + Customer Clarification — ${date}`;\n  const body = [\n    'Hi team,', '',\n    `Here is this week's product pulse from ${ctx.scope.count} Play Store reviews, followed by a support snippet for the charge users are most confused about.`, '',\n    '=== WEEKLY PRODUCT PULSE ===', pulse.markdown.replace(/^#+ /gm, '').replace(/\\*\\*/g, ''), '',\n    '=== SUPPORT SNIPPET (copy and reuse) ===', explainer.markdown.replace(/^#+ /gm, ''), '',\n    'This draft was created after approval and has not been sent.',\n  ].join('\\n');\n  return {\n    llm_used: !!llm,\n    pulse, explainer, notesEntry,\n    emailDraft: { subject, body },\n  };\n}\n// ===== End engine =====\n\n// ---- Load reviews: reviews CSV from a URL (default: the repo's CSV), or live from Google Play ----\nconst cfg = $('Config').first().json;\nlet rows = [];\nlet source = '';\n\nif (String(cfg.data_source || '').toLowerCase() !== 'live') {\n  const text = await this.helpers.httpRequest({ method: 'GET', url: cfg.csv_url, json: false });\n  rows = parseCSV(String(text));\n  source = 'Reviews CSV (' + cfg.csv_url + ')';\n} else {\n  // Same public endpoint the Play Store web page uses. sort 1 = most relevant, 2 = newest.\n  const appId = APP_ID;\n  const page = async (sort, token) => {\n    const inner = token ? [null, [2, sort, [150, null, token], null, []], [appId, 7]] : [null, [2, sort, [150], null, []], [appId, 7]];\n    const body = 'f.req=' + encodeURIComponent(JSON.stringify([[['oCPfdb', JSON.stringify(inner), null, 'generic']]]));\n    const t = await this.helpers.httpRequest({\n      method: 'POST', url: 'https://play.google.com/_/PlayStoreUi/data/batchexecute?hl=en&gl=in',\n      headers: { 'content-type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body, json: false,\n    });\n    const outer = JSON.parse(String(t).slice(String(t).indexOf('\\n') + 1).trim());\n    const data = JSON.parse(outer[0][2]);\n    return {\n      rows: (data[0] || []).map(x => ({ review_id: x[0], rating: x[2], review_text: x[4] || '', date: x[5] && x[5][0] ? new Date(x[5][0] * 1000).toISOString().slice(0, 10) : '', thumbs_up: x[6] || 0, app_version: x[10] || '' })),\n      next: data[1] && data[1][1],\n    };\n  };\n  const seen = new Map();\n  for (const [sort, pages] of [[1, 10], [2, 3]]) {\n    let token = null;\n    for (let i = 0; i < pages; i++) {\n      const p = await page(sort, token);\n      p.rows.forEach(r => { if (r.review_text) seen.set(r.review_id, r); });\n      token = p.next;\n      if (!token) break;\n    }\n  }\n  rows = [...seen.values()];\n  source = 'Live Google Play reviews (' + appId + ')';\n}\n\nconst reviews = normalizeReviews(rows);\nif (!reviews.length) throw new Error('No reviews found. The CSV needs a review text column (review_text, content or review).');\nreturn [{ json: { source, review_count_raw: reviews.length, reviews } }];\n"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Analyze reviews",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ===== Shared review engine (generated from engine/engine.js) =====\n// FundFacts Review Pulse engine (Groww app reviews).\n// Pure JavaScript with no dependencies. The same code runs in the hosted app\n// (Hatchable) and inside the n8n Code nodes (inlined by scripts/build_n8n.mjs).\n\nconst PRODUCT = 'Groww';\nconst APP_ID = 'com.nextbillion.groww';\nconst LAST_CHECKED = '2026-11-30';\nconst WINDOW_WEEKS = 12;\n\n// ---------------------------------------------------------------------------\n// 1. CSV parsing (handles quotes, commas and newlines inside fields)\n// ---------------------------------------------------------------------------\nfunction parseCSV(text) {\n  const rows = [];\n  let row = [], field = '', i = 0, q = false;\n  text = String(text || '').replace(/^\\uFEFF/, '');\n  while (i < text.length) {\n    const c = text[i];\n    if (q) {\n      if (c === '\"') { if (text[i + 1] === '\"') { field += '\"'; i++; } else q = false; }\n      else field += c;\n    } else if (c === '\"') q = true;\n    else if (c === ',') { row.push(field); field = ''; }\n    else if (c === '\\n' || c === '\\r') {\n      if (c === '\\r' && text[i + 1] === '\\n') i++;\n      row.push(field); field = '';\n      if (row.some(v => v !== '')) rows.push(row);\n      row = [];\n    } else field += c;\n    i++;\n  }\n  row.push(field);\n  if (row.some(v => v !== '')) rows.push(row);\n  if (!rows.length) return [];\n  const head = rows[0].map(h => h.trim().toLowerCase());\n  return rows.slice(1).map(r => Object.fromEntries(head.map((h, j) => [h, (r[j] || '').trim()])));\n}\n\nfunction toCSV(reviews) {\n  const esc = v => { const s = v == null ? '' : String(v); return /[\",\\n\\r]/.test(s) ? '\"' + s.replace(/\"/g, '\"\"') + '\"' : s; };\n  const cols = ['review_id', 'date', 'rating', 'thumbs_up', 'app_version', 'review_text'];\n  return [cols.join(',')].concat(reviews.map(r => [r.id, r.date, r.rating, r.thumbs, r.version, r.text].map(esc).join(','))).join('\\n');\n}\n\n// Accepts the common column names from Play Store / App Store exports.\nfunction normalizeReviews(rows) {\n  const pick = (o, keys) => { for (const k of keys) if (o[k] != null && o[k] !== '') return o[k]; return ''; };\n  const seen = new Set();\n  const out = [];\n  rows.forEach((o, idx) => {\n    const text = pick(o, ['review_text', 'content', 'review', 'text', 'body', 'comment']).replace(/\\s+/g, ' ').trim();\n    if (!text) return;\n    const key = text.toLowerCase();\n    if (seen.has(key)) return;\n    seen.add(key);\n    const rawDate = pick(o, ['date', 'at', 'review_date', 'created_at', 'timestamp']);\n    const d = rawDate ? new Date(/^\\d{10}$/.test(rawDate) ? Number(rawDate) * 1000 : rawDate) : null;\n    out.push({\n      id: pick(o, ['review_id', 'reviewid', 'id']) || 'R' + String(idx + 1).padStart(4, '0'),\n      text,\n      rating: Number(pick(o, ['rating', 'score', 'stars'])) || null,\n      date: d && !isNaN(d) ? d.toISOString().slice(0, 10) : '',\n      thumbs: Number(pick(o, ['thumbs_up', 'thumbsupcount', 'thumbs', 'helpful'])) || 0,\n      version: pick(o, ['app_version', 'version', 'reviewcreatedversion']),\n    });\n  });\n  return out;\n}\n\nfunction filterWindow(reviews, weeks = WINDOW_WEEKS, today = new Date()) {\n  const dated = reviews.filter(r => r.date);\n  if (!dated.length) return { reviews, from: '', to: '', note: 'No dates in file; all reviews used.' };\n  let end = today;\n  const cutoff = d => new Date(d.getTime() - weeks * 7 * 864e5);\n  let inWin = dated.filter(r => new Date(r.date) >= cutoff(end) && new Date(r.date) <= end);\n  let note = '';\n  if (!inWin.length) { // old export: anchor the window on the newest review instead\n    end = new Date(dated.map(r => r.date).sort().pop());\n    inWin = dated.filter(r => new Date(r.date) >= cutoff(end));\n    note = 'No reviews in the last ' + weeks + ' weeks from today; window anchored on the newest review.';\n  }\n  const ds = inWin.map(r => r.date).sort();\n  return { reviews: inWin, from: ds[0], to: ds[ds.length - 1], note };\n}\n\n// ---------------------------------------------------------------------------\n// 2. Theme clustering (max 5 themes, keyword signals with word boundaries)\n// ---------------------------------------------------------------------------\nconst THEMES = [\n  { key: 'charges_fees', name: 'Charges, brokerage & hidden fees',\n    terms: ['brokerage', 'charges', 'charge', 'charged', 'fee', 'fees', 'hidden', 'dp charge', 'dp charges', 'gst', 'stt', 'tax', 'taxes', 'expensive', 'costly', 'deduction', 'deductions', 'contract note', 'amc', 'maintenance charges', 'pledge', 'interest', 'exit load', 'stamp duty', 'expense ratio', 'overcharging', 'commission'] },\n  { key: 'withdrawals', name: 'Withdrawals & money stuck or delayed',\n    terms: ['withdraw', 'withdrawal', 'withdrawals', 'credited', 'not credited', 'deducted', 'money stuck', 'stuck', 'pending', 'settlement', 'bank account', 'add money', 'us stocks', 'payout', 'refund', 'redeem', 'redemption', 'days', 'my money', 'funds'] },\n  { key: 'support', name: 'Customer support & account issues',\n    terms: ['customer care', 'customer support', 'customer service', 'support', 'chat', 'ticket', 'executive', 'agent', 'response', 'no response', 'kyc', 'blocked', 'account', 'verification', 'complaint', 'call', 'email', 'resolve', 'resolved', 'help'] },\n  { key: 'app_performance', name: 'App speed, glitches & order execution',\n    terms: ['slow', 'lag', 'lagging', 'crash', 'crashed', 'hang', 'glitch', 'bug', 'loading', 'order', 'execution', 'executed', 'stop loss', 'sl', 'square off', 'chart', 'charts', 'freeze', 'not working', 'login', 'otp', 'tpin', 'update', 'option chain', 'technical'] },\n  { key: 'ease_features', name: 'Ease of use & investing features',\n    terms: ['easy', 'user friendly', 'user-friendly', 'simple', 'beginner', 'beginners', 'ui', 'interface', 'mutual fund', 'mutual funds', 'sip', 'ipo', 'f&o', 'fno', 'feature', 'features', 'good app', 'best app', 'nice app', 'smooth'] },\n];\n\nconst reCache = {};\nfunction termRegex(t) {\n  return reCache[t] || (reCache[t] = new RegExp('(^|[^a-z0-9])' + t.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/ /g, '\\\\s+') + '(?=$|[^a-z0-9])', 'i'));\n}\nfunction countHits(text, terms) { let n = 0; for (const t of terms) if (termRegex(t).test(text)) n++; return n; }\n\nfunction clusterThemes(reviews) {\n  const themes = THEMES.map(t => ({ key: t.key, name: t.name, count: 0, mentions: 0, avg_rating: 0, review_ids: [], _r: 0 }));\n  let untagged = 0;\n  for (const r of reviews) {\n    const hits = THEMES.map(t => countHits(r.text, t.terms));\n    hits.forEach((h, i) => { if (h) themes[i].mentions++; });\n    const best = Math.max(...hits);\n    if (!best) { r.theme = null; untagged++; continue; }\n    const idx = hits.indexOf(best);\n    r.theme = THEMES[idx].key;\n    r.hits = best;\n    const th = themes[idx];\n    th.count++; th.review_ids.push(r.id); if (r.rating) th._r += r.rating;\n  }\n  const tagged = reviews.length - untagged;\n  for (const th of themes) {\n    th.avg_rating = th.count ? Math.round((th._r / th.count) * 10) / 10 : null;\n    th.share = tagged ? Math.round((th.count / tagged) * 100) : 0;\n    delete th._r;\n  }\n  themes.sort((a, b) => b.count - a.count);\n  return { themes, top3: themes.slice(0, 3), tagged, untagged };\n}\n\n// ---------------------------------------------------------------------------\n// 3. Real user quotes (verbatim excerpts, one per top theme)\n// ---------------------------------------------------------------------------\nfunction excerpt(text, maxWords = 40) {\n  const words = text.split(/\\s+/);\n  if (words.length <= maxWords) return text;\n  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text];\n  let out = '';\n  for (const s of sentences) {\n    if ((out + s).split(/\\s+/).length > maxWords) break;\n    out += s;\n  }\n  if (out.trim().split(/\\s+/).length < Math.ceil(maxWords * 0.6)) out = words.slice(0, maxWords).join(' ');\n  return out.trim() + ' …';\n}\n\n// Excerpt that starts at the sentence most relevant to the theme/fee (still verbatim).\nfunction focusedExcerpt(text, test, maxWords = 35) {\n  if (text.split(/\\s+/).length <= maxWords) return text;\n  const sentences = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text]).map(x => x.trim()).filter(Boolean);\n  let best = 0, bestScore = -1;\n  sentences.forEach((x, i) => { const sc = test(x); if (sc > bestScore) { bestScore = sc; best = i; } });\n  const tail = sentences.slice(best).join(' ');\n  const body = excerpt(tail, maxWords);\n  return (best > 0 ? '… ' : '') + body;\n}\n\nfunction pickQuotes(reviews, top3, used = new Set()) {\n  const quotes = [];\n  for (const th of top3) {\n    const cands = reviews.filter(r => r.theme === th.key && !used.has(r.id))\n      .map(r => {\n        const wc = r.text.split(/\\s+/).length;\n        const lenScore = wc >= 12 && wc <= 70 ? 2 : wc >= 8 ? 1 : -3;\n        const lowStar = r.rating && r.rating <= 2 ? 1.5 : 0;\n        return { r, s: r.hits * 2 + lenScore + lowStar + Math.log10((r.thumbs || 0) + 1) };\n      })\n      .sort((a, b) => b.s - a.s);\n    if (!cands.length) continue;\n    const r = cands[0].r;\n    used.add(r.id);\n    const terms = THEMES.find(t => t.key === th.key).terms;\n    quotes.push({ theme: th.name, review_id: r.id, rating: r.rating, date: r.date, quote: focusedExcerpt(r.text, x => countHits(x, terms), 28) });\n  }\n  return quotes;\n}\n\n// ---------------------------------------------------------------------------\n// 4. Fee confusion detection + vetted fact sheets (official sources)\n// ---------------------------------------------------------------------------\nconst SRC = {\n  pricing: { title: 'Groww pricing (official)', url: 'https://groww.in/pricing', official: true },\n  dp: { title: 'Groww Help: What are DP charges?', url: 'https://groww.in/help/stocks,-f&o,-ipo-&-mtf/sx-margin/what-are-dp-charges-depository-participant-charges-1', official: true },\n  stocks: { title: 'Groww pricing: stocks', url: 'https://groww.in/pricing/stocks', official: true },\n  mfCharges: { title: 'Groww Help: What are the charges for mutual fund investments?', url: 'https://groww.in/help/mutual-funds/searchable/what-are-the-charges-for-mutual-fund-investments--93', official: true },\n  mfRedeem: { title: 'Groww Help: Are there any charges for withdrawing/redeeming?', url: 'https://groww.in/help/mutual-funds/order/are-there-any-charges-for-withdrawing-redeeming', official: true },\n  amfiTer: { title: 'AMFI: What is Total Expense Ratio?', url: 'https://amfiindia.com/investor-corner/knowledge-center/Expense-Ratio.html', official: true },\n};\n\nconst FEES = [\n  { key: 'trade_charges', name: 'Brokerage and charges on stock trades', title: 'What gets deducted when you buy or sell shares on Groww?',\n    patterns: [/brokerage/i, /\\bdp\\s*(charge|charges|fee|fees)\\b/i, /contract\\s*note/i, /\\b(per[- ]order|transaction|trading|trade|exit|hidden|selling|sell)\\s+charges?\\b/i, /charges?\\s+(are|is|were)\\s+(too\\s+|very\\s+|so\\s+)?high/i, /(high|heavy|hidden)\\s+(brokerage|charges?|fees?)/i],\n    bullets: [\n      'Groww\\'s brokerage on a stock order is 0.1% of the order value or ₹20, whichever is lower, with a minimum of ₹5 per executed order.',\n      'Each trade also carries statutory charges that Groww collects for the government and exchanges: STT, exchange transaction charges, SEBI turnover charges, and stamp duty on buy orders.',\n      'When you sell shares held in your demat account, a DP charge applies: ₹20 per sale (₹3.50 depository + ₹16.50 Groww), or ₹19.75 for women investors. Below ₹100 sale value, only the depository part is charged.',\n      'GST at 18% is added on brokerage, DP charges, exchange transaction charges and SEBI turnover charges.',\n      'Because these are taken out of the sale amount, the money credited after selling can be lower than the price gain shown, most visibly on small trades.',\n      'Intraday sells have no DP charge, and account opening and yearly maintenance are ₹0.',\n    ],\n    links: [SRC.pricing, SRC.dp], extra: [SRC.stocks] },\n  { key: 'mtf_pledge', name: 'MTF interest and pledge charges', title: 'What do MTF and pledging cost on Groww?',\n    patterns: [/\\bmtf\\b/i, /\\bpledge[ds]?\\b|\\bunpledge/i, /square[- ]?off\\s+charges?/i, /margin\\s+(trading|interest)/i],\n    bullets: [\n      'Margin Trading Facility (MTF) interest is 14.95% a year on the amount Groww funds.',\n      'MTF orders carry brokerage of 0.1% of the order value.',\n      'Pledging or unpledging shares costs ₹20 per stock (ISIN) for each pledge or unpledge order.',\n      'If the system squares off an open intraday position, an auto square-off charge of ₹50 per position applies.',\n      'GST at 18% is added on brokerage and auto square-off charges.',\n    ],\n    links: [SRC.pricing, SRC.stocks], extra: [] },\n  { key: 'mf_charges', name: 'Mutual fund charges (exit load, stamp duty, expense ratio)', title: 'What charges apply to mutual funds on Groww?',\n    patterns: [/exit\\s*load/i, /stamp\\s*duty/i, /expense\\s*ratio/i, /\\bter\\b/i, /(mutual\\s*funds?|\\bsip\\b|\\bmf\\b)[^.]{0,40}(charge|fee)/i],\n    bullets: [\n      'Groww charges nothing to invest in or redeem direct mutual funds.',\n      'A fund house may charge an exit load if you redeem before a set period. It is deducted from the amount you receive.',\n      'Stamp duty of 0.005% applies to every mutual fund purchase, including each SIP instalment. It does not apply on redemption.',\n      'The expense ratio is the fund\\'s yearly running cost. It is taken out of the fund\\'s NAV daily, not billed to you separately.',\n      'Exit load and expense ratio differ by fund, so check the fund page before investing or redeeming.',\n    ],\n    links: [SRC.mfCharges, SRC.mfRedeem], extra: [SRC.amfiTer] },\n  { key: 'account_charges', name: 'Account opening, maintenance and DDPI charges', title: 'What does a Groww account cost?',\n    patterns: [/\\bamc\\b/i, /maintenance\\s+charges?/i, /account\\s+opening\\s+charges?/i, /\\bddpi\\b/i],\n    bullets: [\n      'Opening a Groww trading and demat account costs ₹0.',\n      'There is no annual maintenance charge (₹0 a year).',\n      'DDPI, which lets you sell without entering a TPIN each time, is optional and costs ₹100 plus GST.',\n      'GST at 18% applies to DDPI charges.',\n    ],\n    links: [SRC.pricing, SRC.stocks], extra: [] },\n];\n\nconst CONFUSION = /\\b(why|what is|what's|hidden|extra|didn'?t know|not (shown|mentioned|informed|clear|displayed|showing)|suddenly|without (telling|informing|notice|any reason)|unfair|confus\\w*|no reason|less than|lower than|deduct\\w*|contract note|transparen\\w*|scam|cheat\\w*|loot|overcharg\\w*|too (high|much)|very high)\\b/i;\n\nfunction detectFeeIssue(reviews) {\n  const stats = FEES.map(f => ({ key: f.key, name: f.name, mentions: 0, confused: 0, review_ids: [] }));\n  for (const r of reviews) {\n    FEES.forEach((f, i) => {\n      if (f.patterns.some(p => p.test(r.text))) {\n        stats[i].mentions++;\n        stats[i].review_ids.push(r.id);\n        if (CONFUSION.test(r.text)) stats[i].confused++;\n      }\n    });\n  }\n  const score = s => s.mentions + s.confused;\n  stats.sort((a, b) => score(b) - score(a));\n  const top = stats[0];\n  const fee = FEES.find(f => f.key === top.key);\n  const evidence = reviews.filter(r => top.review_ids.includes(r.id))\n    .sort((a, b) => (CONFUSION.test(b.text) - CONFUSION.test(a.text)) || (b.thumbs - a.thumbs))\n    .slice(0, 3)\n    .map(r => ({ review_id: r.id, rating: r.rating, date: r.date, quote: focusedExcerpt(r.text, x => fee.patterns.filter(p => p.test(x)).length * 2 + (CONFUSION.test(x) ? 1 : 0), 35) }));\n  return { fee_key: fee.key, fee_name: fee.name, mentions: top.mentions, confused_mentions: top.confused, ranking: stats.map(s => ({ fee: s.name, mentions: s.mentions, confused: s.confused })), evidence };\n}\n\nfunction buildExplainer(feeKey, lastChecked = LAST_CHECKED) {\n  const fee = FEES.find(f => f.key === feeKey) || FEES[0];\n  const bullets = fee.bullets.slice(0, 6);\n  const links = fee.links.slice(0, 2);\n  const md = [\n    `### ${fee.title}`,\n    ...bullets.map(b => `- ${b}`),\n    '',\n    'Sources:',\n    ...links.map(l => `- ${l.title}: ${l.url}${l.official ? '' : ' (news report)'}`),\n    '',\n    `Last checked: ${lastChecked}`,\n  ].join('\\n');\n  return { fee_name: fee.name, bullets, source_links: links.map(l => l.url), sources: links, extra_sources: fee.extra, last_checked: lastChecked, markdown: md };\n}\n\n// ---------------------------------------------------------------------------\n// 5. Weekly pulse (<=250 words) — template, optionally overridden by LLM text\n// ---------------------------------------------------------------------------\nconst DEFAULT_SUMMARY = {\n  charges_fees: 'Users see deductions on sells they cannot explain and call brokerage high.',\n  withdrawals: 'Withdrawals and added money take days to credit, with no clear status.',\n  support: 'Bot-first support, repeated explanations, tickets left unresolved.',\n  app_performance: 'Lag, stuck orders and slow loading during volatile markets.',\n  ease_features: 'Praise for a simple UI, with requests for more features.',\n};\nconst DEFAULT_ACTIONS = {\n  charges_fees: 'Show a full charge break-up (brokerage, DP, STT, GST) before the user confirms a sell.',\n  withdrawals: 'Show a withdrawal tracker with the expected credit date and the reason for any delay.',\n  support: 'Offer a human agent after two failed bot replies on money-related tickets.',\n  app_performance: 'Track order-placement latency at market open and alert on spikes.',\n  ease_features: 'Keep the simple UI and add requested tools behind an \"Advanced\" toggle.',\n};\n\nfunction wordCount(s) { return (String(s).match(/\\S+/g) || []).length; }\n\nfunction buildPulse(ctx, llm) {\n  const { scope, top3, quotes, feeIssue, weekOf } = ctx;\n  const sum = k => (llm && llm.theme_summaries && llm.theme_summaries[k]) || DEFAULT_SUMMARY[k];\n  // Actions and the observation focus on complaint themes (avg rating below 3.5), not praise.\n  const complaints = (ctx.themes || top3).filter(t => t.count && t.avg_rating !== null && t.avg_rating < 3.5);\n  const c1 = complaints[0] || top3[0], c2 = complaints[1] || top3[1];\n  const obs = (llm && llm.key_observation) ||\n    (c1.key === top3[0].key\n      ? `${c1.name} is the biggest complaint (${c1.count} reviews, ${c1.avg_rating}★). The most-questioned charge is ${feeIssue.fee_name.toLowerCase()} (${feeIssue.mentions} reviews): users get less money than expected after a trade and cannot tell why.`\n      : `Users like the product (${top3[0].avg_rating}★ on ${top3[0].name.toLowerCase()}) but ${c1.name.toLowerCase()} pulls ratings down (${c1.avg_rating}★). The most-questioned charge is ${feeIssue.fee_name.toLowerCase()} (${feeIssue.mentions} reviews): users get less money than expected after a trade.`);\n  const actions = (llm && Array.isArray(llm.actions) && llm.actions.length === 3) ? llm.actions\n    : [DEFAULT_ACTIONS[c1.key], DEFAULT_ACTIONS[c2.key], `Add the charges explainer to the order screen and Help, and give support the same snippet.`];\n  const build = (qWords) => [\n    `# ${PRODUCT} Weekly Product Pulse — ${weekOf}`,\n    `${scope.count} Play Store reviews, ${scope.from} to ${scope.to}. Avg rating ${scope.avg_rating}★.`,\n    '',\n    '## Top themes',\n    ...top3.map((t, i) => `${i + 1}. **${t.name}** — ${t.count} reviews (${t.share}%), ${t.avg_rating}★. ${sum(t.key)}`),\n    '',\n    '## What users say',\n    ...quotes.map(q => `> \"${excerpt(q.quote.replace(/ …$/, ''), qWords)}\" (${q.rating}★)`),\n    '',\n    '## Key observation',\n    obs,\n    '',\n    '## Action ideas',\n    ...actions.map((a, i) => `${i + 1}. ${a}`),\n  ].join('\\n');\n  let md = '';\n  for (const q of [28, 22, 16, 12]) { md = build(q); if (wordCount(md) <= 250) break; }\n  return { markdown: md, word_count: wordCount(md), actions, key_observation: obs };\n}\n\n// Prompt for the optional LLM step (controlled summarisation, JSON only)\nfunction llmPrompt(ctx) {\n  const lines = ctx.top3.map(t => {\n    const samples = ctx.reviews.filter(r => r.theme === t.key).slice(0, 8).map(r => `- (${r.rating}★) ${excerpt(r.text, 45)}`).join('\\n');\n    return `THEME ${t.key} \"${t.name}\" — ${t.count} reviews, avg ${t.avg_rating}★\\n${samples}`;\n  }).join('\\n\\n');\n  const system = 'You are a product analyst. Write only from the reviews given. No invented numbers. Plain, simple English. Return JSON only.';\n  const user = `Product: ${PRODUCT}. Fee most questioned in reviews: ${ctx.feeIssue.fee_name} (${ctx.feeIssue.mentions} mentions).\\n\\n${lines}\\n\\nReturn JSON: {\"theme_summaries\": {\"<theme key>\": \"<one sentence, max 22 words, what users complain about>\"}, \"key_observation\": \"<max 40 words: what is going wrong or trending>\", \"actions\": [\"<3 concrete product actions for the complaint themes and the fee confusion, max 25 words each>\"]}`;\n  return { system, user };\n}\n\nfunction validateLLM(raw, ctx) {\n  try {\n    const j = typeof raw === 'string' ? JSON.parse(raw.replace(/^```(json)?|```$/gm, '').trim()) : raw;\n    const ok = j && j.theme_summaries && typeof j.key_observation === 'string' && Array.isArray(j.actions) && j.actions.length === 3;\n    if (!ok) return null;\n    for (const t of ctx.top3) if (typeof j.theme_summaries[t.key] !== 'string') return null;\n    // Numbers in the AI text must exist in the input stats (guards against invented figures)\n    const allowed = new Set([ctx.scope.count, ...(ctx.themes || ctx.top3).flatMap(t => [t.count, t.share, t.avg_rating]), ctx.feeIssue.mentions, ctx.feeIssue.confused_mentions].map(String));\n    const txt = JSON.stringify(j);\n    const nums = (txt.match(/\\b\\d+(\\.\\d+)?%?/g) || []).map(n => n.replace('%', ''));\n    if (nums.some(n => !allowed.has(n) && !['1', '2', '3', '10', '5'].includes(n))) return null;\n    return j;\n  } catch (e) { return null; }\n}\n\n// ---------------------------------------------------------------------------\n// 6. Full run: reviews -> insights -> outputs -> MCP payloads\n// ---------------------------------------------------------------------------\nfunction analyze(rawReviews, opts = {}) {\n  const today = opts.today ? new Date(opts.today) : new Date();\n  const win = filterWindow(rawReviews, opts.weeks || WINDOW_WEEKS, today);\n  const reviews = win.reviews;\n  if (reviews.length < 10) throw new Error('Need at least 10 reviews in the window, found ' + reviews.length);\n  const rated = reviews.filter(r => r.rating);\n  const scope = { count: reviews.length, from: win.from, to: win.to, avg_rating: rated.length ? Math.round(rated.reduce((s, r) => s + r.rating, 0) / rated.length * 10) / 10 : 'n/a', window_note: win.note };\n  const cl = clusterThemes(reviews);\n  const quotes = pickQuotes(reviews, cl.top3);\n  const feeIssue = detectFeeIssue(reviews);\n  const weekOf = today.toISOString().slice(0, 10);\n  return { scope, themes: cl.themes, top3: cl.top3, tagged: cl.tagged, untagged: cl.untagged, quotes, feeIssue, weekOf, reviews };\n}\n\nfunction finalize(ctx, llmRaw) {\n  const llm = llmRaw ? validateLLM(llmRaw, ctx) : null;\n  const pulse = buildPulse(ctx, llm);\n  const explainer = buildExplainer(ctx.feeIssue.fee_key);\n  const date = ctx.weekOf;\n  const notesEntry = {\n    date,\n    top_themes: ctx.top3.map(t => ({ theme: t.name, reviews: t.count, share_pct: t.share, avg_rating: t.avg_rating })),\n    weekly_pulse: pulse.markdown,\n    identified_fee_issue: `${ctx.feeIssue.fee_name}: ${ctx.feeIssue.mentions} reviews mention it, ${ctx.feeIssue.confused_mentions} of them with confusion or complaint language.`,\n    explanation_bullets: explainer.bullets,\n    source_links: explainer.source_links,\n  };\n  const subject = `Weekly Product Pulse + Customer Clarification — ${date}`;\n  const body = [\n    'Hi team,', '',\n    `Here is this week's product pulse from ${ctx.scope.count} Play Store reviews, followed by a support snippet for the charge users are most confused about.`, '',\n    '=== WEEKLY PRODUCT PULSE ===', pulse.markdown.replace(/^#+ /gm, '').replace(/\\*\\*/g, ''), '',\n    '=== SUPPORT SNIPPET (copy and reuse) ===', explainer.markdown.replace(/^#+ /gm, ''), '',\n    'This draft was created after approval and has not been sent.',\n  ].join('\\n');\n  return {\n    llm_used: !!llm,\n    pulse, explainer, notesEntry,\n    emailDraft: { subject, body },\n  };\n}\n// ===== End engine =====\n\n// ---- Step 1: review intelligence (themes, top 3, quotes, fee confusion) ----\nconst cfg = $('Config').first().json;\nconst ctx = analyze($('Load reviews').first().json.reviews, { weeks: Number(cfg.window_weeks) || 12 });\nconst prompt = llmPrompt(ctx);\n// Keep a slim copy of reviews (id, text, rating, theme) for the next step\nconst slim = ctx.reviews.map(r => ({ id: r.id, text: r.text, rating: r.rating, date: r.date, thumbs: r.thumbs, theme: r.theme, hits: r.hits }));\nreturn [{ json: {\n  ctx: { ...ctx, reviews: slim },\n  llm_request: {\n    model: cfg.llm_model,\n    reasoning_effort: 'low',\n    temperature: 0.2,\n    response_format: { type: 'json_object' },\n    messages: [ { role: 'system', content: prompt.system }, { role: 'user', content: prompt.user } ],\n  },\n} }];\n"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "LLM: write summaries",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -240,
+        300
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "notes": "Controlled summarisation. Output is validated in the next node; if it fails or there is no key, rule-based text is used.",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.llm_base_url }}/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_request) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "LLM API key (Authorization: Bearer ...)"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Build pulse + explainer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "notes": "Open this node after a run to read the weekly pulse, fee explainer, notes entry and email before approving.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ===== Shared review engine (generated from engine/engine.js) =====\n// FundFacts Review Pulse engine (Groww app reviews).\n// Pure JavaScript with no dependencies. The same code runs in the hosted app\n// (Hatchable) and inside the n8n Code nodes (inlined by scripts/build_n8n.mjs).\n\nconst PRODUCT = 'Groww';\nconst APP_ID = 'com.nextbillion.groww';\nconst LAST_CHECKED = '2026-11-30';\nconst WINDOW_WEEKS = 12;\n\n// ---------------------------------------------------------------------------\n// 1. CSV parsing (handles quotes, commas and newlines inside fields)\n// ---------------------------------------------------------------------------\nfunction parseCSV(text) {\n  const rows = [];\n  let row = [], field = '', i = 0, q = false;\n  text = String(text || '').replace(/^\\uFEFF/, '');\n  while (i < text.length) {\n    const c = text[i];\n    if (q) {\n      if (c === '\"') { if (text[i + 1] === '\"') { field += '\"'; i++; } else q = false; }\n      else field += c;\n    } else if (c === '\"') q = true;\n    else if (c === ',') { row.push(field); field = ''; }\n    else if (c === '\\n' || c === '\\r') {\n      if (c === '\\r' && text[i + 1] === '\\n') i++;\n      row.push(field); field = '';\n      if (row.some(v => v !== '')) rows.push(row);\n      row = [];\n    } else field += c;\n    i++;\n  }\n  row.push(field);\n  if (row.some(v => v !== '')) rows.push(row);\n  if (!rows.length) return [];\n  const head = rows[0].map(h => h.trim().toLowerCase());\n  return rows.slice(1).map(r => Object.fromEntries(head.map((h, j) => [h, (r[j] || '').trim()])));\n}\n\nfunction toCSV(reviews) {\n  const esc = v => { const s = v == null ? '' : String(v); return /[\",\\n\\r]/.test(s) ? '\"' + s.replace(/\"/g, '\"\"') + '\"' : s; };\n  const cols = ['review_id', 'date', 'rating', 'thumbs_up', 'app_version', 'review_text'];\n  return [cols.join(',')].concat(reviews.map(r => [r.id, r.date, r.rating, r.thumbs, r.version, r.text].map(esc).join(','))).join('\\n');\n}\n\n// Accepts the common column names from Play Store / App Store exports.\nfunction normalizeReviews(rows) {\n  const pick = (o, keys) => { for (const k of keys) if (o[k] != null && o[k] !== '') return o[k]; return ''; };\n  const seen = new Set();\n  const out = [];\n  rows.forEach((o, idx) => {\n    const text = pick(o, ['review_text', 'content', 'review', 'text', 'body', 'comment']).replace(/\\s+/g, ' ').trim();\n    if (!text) return;\n    const key = text.toLowerCase();\n    if (seen.has(key)) return;\n    seen.add(key);\n    const rawDate = pick(o, ['date', 'at', 'review_date', 'created_at', 'timestamp']);\n    const d = rawDate ? new Date(/^\\d{10}$/.test(rawDate) ? Number(rawDate) * 1000 : rawDate) : null;\n    out.push({\n      id: pick(o, ['review_id', 'reviewid', 'id']) || 'R' + String(idx + 1).padStart(4, '0'),\n      text,\n      rating: Number(pick(o, ['rating', 'score', 'stars'])) || null,\n      date: d && !isNaN(d) ? d.toISOString().slice(0, 10) : '',\n      thumbs: Number(pick(o, ['thumbs_up', 'thumbsupcount', 'thumbs', 'helpful'])) || 0,\n      version: pick(o, ['app_version', 'version', 'reviewcreatedversion']),\n    });\n  });\n  return out;\n}\n\nfunction filterWindow(reviews, weeks = WINDOW_WEEKS, today = new Date()) {\n  const dated = reviews.filter(r => r.date);\n  if (!dated.length) return { reviews, from: '', to: '', note: 'No dates in file; all reviews used.' };\n  let end = today;\n  const cutoff = d => new Date(d.getTime() - weeks * 7 * 864e5);\n  let inWin = dated.filter(r => new Date(r.date) >= cutoff(end) && new Date(r.date) <= end);\n  let note = '';\n  if (!inWin.length) { // old export: anchor the window on the newest review instead\n    end = new Date(dated.map(r => r.date).sort().pop());\n    inWin = dated.filter(r => new Date(r.date) >= cutoff(end));\n    note = 'No reviews in the last ' + weeks + ' weeks from today; window anchored on the newest review.';\n  }\n  const ds = inWin.map(r => r.date).sort();\n  return { reviews: inWin, from: ds[0], to: ds[ds.length - 1], note };\n}\n\n// ---------------------------------------------------------------------------\n// 2. Theme clustering (max 5 themes, keyword signals with word boundaries)\n// ---------------------------------------------------------------------------\nconst THEMES = [\n  { key: 'charges_fees', name: 'Charges, brokerage & hidden fees',\n    terms: ['brokerage', 'charges', 'charge', 'charged', 'fee', 'fees', 'hidden', 'dp charge', 'dp charges', 'gst', 'stt', 'tax', 'taxes', 'expensive', 'costly', 'deduction', 'deductions', 'contract note', 'amc', 'maintenance charges', 'pledge', 'interest', 'exit load', 'stamp duty', 'expense ratio', 'overcharging', 'commission'] },\n  { key: 'withdrawals', name: 'Withdrawals & money stuck or delayed',\n    terms: ['withdraw', 'withdrawal', 'withdrawals', 'credited', 'not credited', 'deducted', 'money stuck', 'stuck', 'pending', 'settlement', 'bank account', 'add money', 'us stocks', 'payout', 'refund', 'redeem', 'redemption', 'days', 'my money', 'funds'] },\n  { key: 'support', name: 'Customer support & account issues',\n    terms: ['customer care', 'customer support', 'customer service', 'support', 'chat', 'ticket', 'executive', 'agent', 'response', 'no response', 'kyc', 'blocked', 'account', 'verification', 'complaint', 'call', 'email', 'resolve', 'resolved', 'help'] },\n  { key: 'app_performance', name: 'App speed, glitches & order execution',\n    terms: ['slow', 'lag', 'lagging', 'crash', 'crashed', 'hang', 'glitch', 'bug', 'loading', 'order', 'execution', 'executed', 'stop loss', 'sl', 'square off', 'chart', 'charts', 'freeze', 'not working', 'login', 'otp', 'tpin', 'update', 'option chain', 'technical'] },\n  { key: 'ease_features', name: 'Ease of use & investing features',\n    terms: ['easy', 'user friendly', 'user-friendly', 'simple', 'beginner', 'beginners', 'ui', 'interface', 'mutual fund', 'mutual funds', 'sip', 'ipo', 'f&o', 'fno', 'feature', 'features', 'good app', 'best app', 'nice app', 'smooth'] },\n];\n\nconst reCache = {};\nfunction termRegex(t) {\n  return reCache[t] || (reCache[t] = new RegExp('(^|[^a-z0-9])' + t.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&').replace(/ /g, '\\\\s+') + '(?=$|[^a-z0-9])', 'i'));\n}\nfunction countHits(text, terms) { let n = 0; for (const t of terms) if (termRegex(t).test(text)) n++; return n; }\n\nfunction clusterThemes(reviews) {\n  const themes = THEMES.map(t => ({ key: t.key, name: t.name, count: 0, mentions: 0, avg_rating: 0, review_ids: [], _r: 0 }));\n  let untagged = 0;\n  for (const r of reviews) {\n    const hits = THEMES.map(t => countHits(r.text, t.terms));\n    hits.forEach((h, i) => { if (h) themes[i].mentions++; });\n    const best = Math.max(...hits);\n    if (!best) { r.theme = null; untagged++; continue; }\n    const idx = hits.indexOf(best);\n    r.theme = THEMES[idx].key;\n    r.hits = best;\n    const th = themes[idx];\n    th.count++; th.review_ids.push(r.id); if (r.rating) th._r += r.rating;\n  }\n  const tagged = reviews.length - untagged;\n  for (const th of themes) {\n    th.avg_rating = th.count ? Math.round((th._r / th.count) * 10) / 10 : null;\n    th.share = tagged ? Math.round((th.count / tagged) * 100) : 0;\n    delete th._r;\n  }\n  themes.sort((a, b) => b.count - a.count);\n  return { themes, top3: themes.slice(0, 3), tagged, untagged };\n}\n\n// ---------------------------------------------------------------------------\n// 3. Real user quotes (verbatim excerpts, one per top theme)\n// ---------------------------------------------------------------------------\nfunction excerpt(text, maxWords = 40) {\n  const words = text.split(/\\s+/);\n  if (words.length <= maxWords) return text;\n  const sentences = text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text];\n  let out = '';\n  for (const s of sentences) {\n    if ((out + s).split(/\\s+/).length > maxWords) break;\n    out += s;\n  }\n  if (out.trim().split(/\\s+/).length < Math.ceil(maxWords * 0.6)) out = words.slice(0, maxWords).join(' ');\n  return out.trim() + ' …';\n}\n\n// Excerpt that starts at the sentence most relevant to the theme/fee (still verbatim).\nfunction focusedExcerpt(text, test, maxWords = 35) {\n  if (text.split(/\\s+/).length <= maxWords) return text;\n  const sentences = (text.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [text]).map(x => x.trim()).filter(Boolean);\n  let best = 0, bestScore = -1;\n  sentences.forEach((x, i) => { const sc = test(x); if (sc > bestScore) { bestScore = sc; best = i; } });\n  const tail = sentences.slice(best).join(' ');\n  const body = excerpt(tail, maxWords);\n  return (best > 0 ? '… ' : '') + body;\n}\n\nfunction pickQuotes(reviews, top3, used = new Set()) {\n  const quotes = [];\n  for (const th of top3) {\n    const cands = reviews.filter(r => r.theme === th.key && !used.has(r.id))\n      .map(r => {\n        const wc = r.text.split(/\\s+/).length;\n        const lenScore = wc >= 12 && wc <= 70 ? 2 : wc >= 8 ? 1 : -3;\n        const lowStar = r.rating && r.rating <= 2 ? 1.5 : 0;\n        return { r, s: r.hits * 2 + lenScore + lowStar + Math.log10((r.thumbs || 0) + 1) };\n      })\n      .sort((a, b) => b.s - a.s);\n    if (!cands.length) continue;\n    const r = cands[0].r;\n    used.add(r.id);\n    const terms = THEMES.find(t => t.key === th.key).terms;\n    quotes.push({ theme: th.name, review_id: r.id, rating: r.rating, date: r.date, quote: focusedExcerpt(r.text, x => countHits(x, terms), 28) });\n  }\n  return quotes;\n}\n\n// ---------------------------------------------------------------------------\n// 4. Fee confusion detection + vetted fact sheets (official sources)\n// ---------------------------------------------------------------------------\nconst SRC = {\n  pricing: { title: 'Groww pricing (official)', url: 'https://groww.in/pricing', official: true },\n  dp: { title: 'Groww Help: What are DP charges?', url: 'https://groww.in/help/stocks,-f&o,-ipo-&-mtf/sx-margin/what-are-dp-charges-depository-participant-charges-1', official: true },\n  stocks: { title: 'Groww pricing: stocks', url: 'https://groww.in/pricing/stocks', official: true },\n  mfCharges: { title: 'Groww Help: What are the charges for mutual fund investments?', url: 'https://groww.in/help/mutual-funds/searchable/what-are-the-charges-for-mutual-fund-investments--93', official: true },\n  mfRedeem: { title: 'Groww Help: Are there any charges for withdrawing/redeeming?', url: 'https://groww.in/help/mutual-funds/order/are-there-any-charges-for-withdrawing-redeeming', official: true },\n  amfiTer: { title: 'AMFI: What is Total Expense Ratio?', url: 'https://amfiindia.com/investor-corner/knowledge-center/Expense-Ratio.html', official: true },\n};\n\nconst FEES = [\n  { key: 'trade_charges', name: 'Brokerage and charges on stock trades', title: 'What gets deducted when you buy or sell shares on Groww?',\n    patterns: [/brokerage/i, /\\bdp\\s*(charge|charges|fee|fees)\\b/i, /contract\\s*note/i, /\\b(per[- ]order|transaction|trading|trade|exit|hidden|selling|sell)\\s+charges?\\b/i, /charges?\\s+(are|is|were)\\s+(too\\s+|very\\s+|so\\s+)?high/i, /(high|heavy|hidden)\\s+(brokerage|charges?|fees?)/i],\n    bullets: [\n      'Groww\\'s brokerage on a stock order is 0.1% of the order value or ₹20, whichever is lower, with a minimum of ₹5 per executed order.',\n      'Each trade also carries statutory charges that Groww collects for the government and exchanges: STT, exchange transaction charges, SEBI turnover charges, and stamp duty on buy orders.',\n      'When you sell shares held in your demat account, a DP charge applies: ₹20 per sale (₹3.50 depository + ₹16.50 Groww), or ₹19.75 for women investors. Below ₹100 sale value, only the depository part is charged.',\n      'GST at 18% is added on brokerage, DP charges, exchange transaction charges and SEBI turnover charges.',\n      'Because these are taken out of the sale amount, the money credited after selling can be lower than the price gain shown, most visibly on small trades.',\n      'Intraday sells have no DP charge, and account opening and yearly maintenance are ₹0.',\n    ],\n    links: [SRC.pricing, SRC.dp], extra: [SRC.stocks] },\n  { key: 'mtf_pledge', name: 'MTF interest and pledge charges', title: 'What do MTF and pledging cost on Groww?',\n    patterns: [/\\bmtf\\b/i, /\\bpledge[ds]?\\b|\\bunpledge/i, /square[- ]?off\\s+charges?/i, /margin\\s+(trading|interest)/i],\n    bullets: [\n      'Margin Trading Facility (MTF) interest is 14.95% a year on the amount Groww funds.',\n      'MTF orders carry brokerage of 0.1% of the order value.',\n      'Pledging or unpledging shares costs ₹20 per stock (ISIN) for each pledge or unpledge order.',\n      'If the system squares off an open intraday position, an auto square-off charge of ₹50 per position applies.',\n      'GST at 18% is added on brokerage and auto square-off charges.',\n    ],\n    links: [SRC.pricing, SRC.stocks], extra: [] },\n  { key: 'mf_charges', name: 'Mutual fund charges (exit load, stamp duty, expense ratio)', title: 'What charges apply to mutual funds on Groww?',\n    patterns: [/exit\\s*load/i, /stamp\\s*duty/i, /expense\\s*ratio/i, /\\bter\\b/i, /(mutual\\s*funds?|\\bsip\\b|\\bmf\\b)[^.]{0,40}(charge|fee)/i],\n    bullets: [\n      'Groww charges nothing to invest in or redeem direct mutual funds.',\n      'A fund house may charge an exit load if you redeem before a set period. It is deducted from the amount you receive.',\n      'Stamp duty of 0.005% applies to every mutual fund purchase, including each SIP instalment. It does not apply on redemption.',\n      'The expense ratio is the fund\\'s yearly running cost. It is taken out of the fund\\'s NAV daily, not billed to you separately.',\n      'Exit load and expense ratio differ by fund, so check the fund page before investing or redeeming.',\n    ],\n    links: [SRC.mfCharges, SRC.mfRedeem], extra: [SRC.amfiTer] },\n  { key: 'account_charges', name: 'Account opening, maintenance and DDPI charges', title: 'What does a Groww account cost?',\n    patterns: [/\\bamc\\b/i, /maintenance\\s+charges?/i, /account\\s+opening\\s+charges?/i, /\\bddpi\\b/i],\n    bullets: [\n      'Opening a Groww trading and demat account costs ₹0.',\n      'There is no annual maintenance charge (₹0 a year).',\n      'DDPI, which lets you sell without entering a TPIN each time, is optional and costs ₹100 plus GST.',\n      'GST at 18% applies to DDPI charges.',\n    ],\n    links: [SRC.pricing, SRC.stocks], extra: [] },\n];\n\nconst CONFUSION = /\\b(why|what is|what's|hidden|extra|didn'?t know|not (shown|mentioned|informed|clear|displayed|showing)|suddenly|without (telling|informing|notice|any reason)|unfair|confus\\w*|no reason|less than|lower than|deduct\\w*|contract note|transparen\\w*|scam|cheat\\w*|loot|overcharg\\w*|too (high|much)|very high)\\b/i;\n\nfunction detectFeeIssue(reviews) {\n  const stats = FEES.map(f => ({ key: f.key, name: f.name, mentions: 0, confused: 0, review_ids: [] }));\n  for (const r of reviews) {\n    FEES.forEach((f, i) => {\n      if (f.patterns.some(p => p.test(r.text))) {\n        stats[i].mentions++;\n        stats[i].review_ids.push(r.id);\n        if (CONFUSION.test(r.text)) stats[i].confused++;\n      }\n    });\n  }\n  const score = s => s.mentions + s.confused;\n  stats.sort((a, b) => score(b) - score(a));\n  const top = stats[0];\n  const fee = FEES.find(f => f.key === top.key);\n  const evidence = reviews.filter(r => top.review_ids.includes(r.id))\n    .sort((a, b) => (CONFUSION.test(b.text) - CONFUSION.test(a.text)) || (b.thumbs - a.thumbs))\n    .slice(0, 3)\n    .map(r => ({ review_id: r.id, rating: r.rating, date: r.date, quote: focusedExcerpt(r.text, x => fee.patterns.filter(p => p.test(x)).length * 2 + (CONFUSION.test(x) ? 1 : 0), 35) }));\n  return { fee_key: fee.key, fee_name: fee.name, mentions: top.mentions, confused_mentions: top.confused, ranking: stats.map(s => ({ fee: s.name, mentions: s.mentions, confused: s.confused })), evidence };\n}\n\nfunction buildExplainer(feeKey, lastChecked = LAST_CHECKED) {\n  const fee = FEES.find(f => f.key === feeKey) || FEES[0];\n  const bullets = fee.bullets.slice(0, 6);\n  const links = fee.links.slice(0, 2);\n  const md = [\n    `### ${fee.title}`,\n    ...bullets.map(b => `- ${b}`),\n    '',\n    'Sources:',\n    ...links.map(l => `- ${l.title}: ${l.url}${l.official ? '' : ' (news report)'}`),\n    '',\n    `Last checked: ${lastChecked}`,\n  ].join('\\n');\n  return { fee_name: fee.name, bullets, source_links: links.map(l => l.url), sources: links, extra_sources: fee.extra, last_checked: lastChecked, markdown: md };\n}\n\n// ---------------------------------------------------------------------------\n// 5. Weekly pulse (<=250 words) — template, optionally overridden by LLM text\n// ---------------------------------------------------------------------------\nconst DEFAULT_SUMMARY = {\n  charges_fees: 'Users see deductions on sells they cannot explain and call brokerage high.',\n  withdrawals: 'Withdrawals and added money take days to credit, with no clear status.',\n  support: 'Bot-first support, repeated explanations, tickets left unresolved.',\n  app_performance: 'Lag, stuck orders and slow loading during volatile markets.',\n  ease_features: 'Praise for a simple UI, with requests for more features.',\n};\nconst DEFAULT_ACTIONS = {\n  charges_fees: 'Show a full charge break-up (brokerage, DP, STT, GST) before the user confirms a sell.',\n  withdrawals: 'Show a withdrawal tracker with the expected credit date and the reason for any delay.',\n  support: 'Offer a human agent after two failed bot replies on money-related tickets.',\n  app_performance: 'Track order-placement latency at market open and alert on spikes.',\n  ease_features: 'Keep the simple UI and add requested tools behind an \"Advanced\" toggle.',\n};\n\nfunction wordCount(s) { return (String(s).match(/\\S+/g) || []).length; }\n\nfunction buildPulse(ctx, llm) {\n  const { scope, top3, quotes, feeIssue, weekOf } = ctx;\n  const sum = k => (llm && llm.theme_summaries && llm.theme_summaries[k]) || DEFAULT_SUMMARY[k];\n  // Actions and the observation focus on complaint themes (avg rating below 3.5), not praise.\n  const complaints = (ctx.themes || top3).filter(t => t.count && t.avg_rating !== null && t.avg_rating < 3.5);\n  const c1 = complaints[0] || top3[0], c2 = complaints[1] || top3[1];\n  const obs = (llm && llm.key_observation) ||\n    (c1.key === top3[0].key\n      ? `${c1.name} is the biggest complaint (${c1.count} reviews, ${c1.avg_rating}★). The most-questioned charge is ${feeIssue.fee_name.toLowerCase()} (${feeIssue.mentions} reviews): users get less money than expected after a trade and cannot tell why.`\n      : `Users like the product (${top3[0].avg_rating}★ on ${top3[0].name.toLowerCase()}) but ${c1.name.toLowerCase()} pulls ratings down (${c1.avg_rating}★). The most-questioned charge is ${feeIssue.fee_name.toLowerCase()} (${feeIssue.mentions} reviews): users get less money than expected after a trade.`);\n  const actions = (llm && Array.isArray(llm.actions) && llm.actions.length === 3) ? llm.actions\n    : [DEFAULT_ACTIONS[c1.key], DEFAULT_ACTIONS[c2.key], `Add the charges explainer to the order screen and Help, and give support the same snippet.`];\n  const build = (qWords) => [\n    `# ${PRODUCT} Weekly Product Pulse — ${weekOf}`,\n    `${scope.count} Play Store reviews, ${scope.from} to ${scope.to}. Avg rating ${scope.avg_rating}★.`,\n    '',\n    '## Top themes',\n    ...top3.map((t, i) => `${i + 1}. **${t.name}** — ${t.count} reviews (${t.share}%), ${t.avg_rating}★. ${sum(t.key)}`),\n    '',\n    '## What users say',\n    ...quotes.map(q => `> \"${excerpt(q.quote.replace(/ …$/, ''), qWords)}\" (${q.rating}★)`),\n    '',\n    '## Key observation',\n    obs,\n    '',\n    '## Action ideas',\n    ...actions.map((a, i) => `${i + 1}. ${a}`),\n  ].join('\\n');\n  let md = '';\n  for (const q of [28, 22, 16, 12]) { md = build(q); if (wordCount(md) <= 250) break; }\n  return { markdown: md, word_count: wordCount(md), actions, key_observation: obs };\n}\n\n// Prompt for the optional LLM step (controlled summarisation, JSON only)\nfunction llmPrompt(ctx) {\n  const lines = ctx.top3.map(t => {\n    const samples = ctx.reviews.filter(r => r.theme === t.key).slice(0, 8).map(r => `- (${r.rating}★) ${excerpt(r.text, 45)}`).join('\\n');\n    return `THEME ${t.key} \"${t.name}\" — ${t.count} reviews, avg ${t.avg_rating}★\\n${samples}`;\n  }).join('\\n\\n');\n  const system = 'You are a product analyst. Write only from the reviews given. No invented numbers. Plain, simple English. Return JSON only.';\n  const user = `Product: ${PRODUCT}. Fee most questioned in reviews: ${ctx.feeIssue.fee_name} (${ctx.feeIssue.mentions} mentions).\\n\\n${lines}\\n\\nReturn JSON: {\"theme_summaries\": {\"<theme key>\": \"<one sentence, max 22 words, what users complain about>\"}, \"key_observation\": \"<max 40 words: what is going wrong or trending>\", \"actions\": [\"<3 concrete product actions for the complaint themes and the fee confusion, max 25 words each>\"]}`;\n  return { system, user };\n}\n\nfunction validateLLM(raw, ctx) {\n  try {\n    const j = typeof raw === 'string' ? JSON.parse(raw.replace(/^```(json)?|```$/gm, '').trim()) : raw;\n    const ok = j && j.theme_summaries && typeof j.key_observation === 'string' && Array.isArray(j.actions) && j.actions.length === 3;\n    if (!ok) return null;\n    for (const t of ctx.top3) if (typeof j.theme_summaries[t.key] !== 'string') return null;\n    // Numbers in the AI text must exist in the input stats (guards against invented figures)\n    const allowed = new Set([ctx.scope.count, ...(ctx.themes || ctx.top3).flatMap(t => [t.count, t.share, t.avg_rating]), ctx.feeIssue.mentions, ctx.feeIssue.confused_mentions].map(String));\n    const txt = JSON.stringify(j);\n    const nums = (txt.match(/\\b\\d+(\\.\\d+)?%?/g) || []).map(n => n.replace('%', ''));\n    if (nums.some(n => !allowed.has(n) && !['1', '2', '3', '10', '5'].includes(n))) return null;\n    return j;\n  } catch (e) { return null; }\n}\n\n// ---------------------------------------------------------------------------\n// 6. Full run: reviews -> insights -> outputs -> MCP payloads\n// ---------------------------------------------------------------------------\nfunction analyze(rawReviews, opts = {}) {\n  const today = opts.today ? new Date(opts.today) : new Date();\n  const win = filterWindow(rawReviews, opts.weeks || WINDOW_WEEKS, today);\n  const reviews = win.reviews;\n  if (reviews.length < 10) throw new Error('Need at least 10 reviews in the window, found ' + reviews.length);\n  const rated = reviews.filter(r => r.rating);\n  const scope = { count: reviews.length, from: win.from, to: win.to, avg_rating: rated.length ? Math.round(rated.reduce((s, r) => s + r.rating, 0) / rated.length * 10) / 10 : 'n/a', window_note: win.note };\n  const cl = clusterThemes(reviews);\n  const quotes = pickQuotes(reviews, cl.top3);\n  const feeIssue = detectFeeIssue(reviews);\n  const weekOf = today.toISOString().slice(0, 10);\n  return { scope, themes: cl.themes, top3: cl.top3, tagged: cl.tagged, untagged: cl.untagged, quotes, feeIssue, weekOf, reviews };\n}\n\nfunction finalize(ctx, llmRaw) {\n  const llm = llmRaw ? validateLLM(llmRaw, ctx) : null;\n  const pulse = buildPulse(ctx, llm);\n  const explainer = buildExplainer(ctx.feeIssue.fee_key);\n  const date = ctx.weekOf;\n  const notesEntry = {\n    date,\n    top_themes: ctx.top3.map(t => ({ theme: t.name, reviews: t.count, share_pct: t.share, avg_rating: t.avg_rating })),\n    weekly_pulse: pulse.markdown,\n    identified_fee_issue: `${ctx.feeIssue.fee_name}: ${ctx.feeIssue.mentions} reviews mention it, ${ctx.feeIssue.confused_mentions} of them with confusion or complaint language.`,\n    explanation_bullets: explainer.bullets,\n    source_links: explainer.source_links,\n  };\n  const subject = `Weekly Product Pulse + Customer Clarification — ${date}`;\n  const body = [\n    'Hi team,', '',\n    `Here is this week's product pulse from ${ctx.scope.count} Play Store reviews, followed by a support snippet for the charge users are most confused about.`, '',\n    '=== WEEKLY PRODUCT PULSE ===', pulse.markdown.replace(/^#+ /gm, '').replace(/\\*\\*/g, ''), '',\n    '=== SUPPORT SNIPPET (copy and reuse) ===', explainer.markdown.replace(/^#+ /gm, ''), '',\n    'This draft was created after approval and has not been sent.',\n  ].join('\\n');\n  return {\n    llm_used: !!llm,\n    pulse, explainer, notesEntry,\n    emailDraft: { subject, body },\n  };\n}\n// ===== End engine =====\n\n// ---- Steps 2-3: weekly pulse (<=250 words) + fee explainer + MCP payloads ----\nconst cfg = $('Config').first().json;\nconst ctx = $('Analyze reviews').first().json.ctx;\nconst llmResp = $input.first().json || {};\nlet llmText = null;\ntry { llmText = llmResp.choices && llmResp.choices[0] && llmResp.choices[0].message && llmResp.choices[0].message.content; } catch (e) {}\nconst out = finalize(ctx, llmText || null);\nconst aiNote = out.llm_used ? 'AI summaries (' + cfg.llm_model + ')' : (llmText ? 'AI reply failed validation; rule-based summaries used' : 'No AI reply (check the LLM credential); rule-based summaries used');\n\nconst entry = out.notesEntry;\nconst docText = '\\n\\n==================== Weekly Product Pulse entry: ' + entry.date + ' ====================\\n' + JSON.stringify(entry, null, 2) + '\\n';\n\nreturn [{ json: {\n  ai_note: aiNote,\n  notes_entry: entry,\n  doc_text: docText,\n  email_subject: out.emailDraft.subject,\n  email_body: out.emailDraft.body,\n  weekly_pulse_md: out.pulse.markdown,\n  fee_explainer_md: out.explainer.markdown,\n  review_summary: ctx.scope.count + ' reviews (' + ctx.scope.from + ' to ' + ctx.scope.to + '). Top 3: ' + ctx.top3.map(t => t.name + ' (' + t.count + ')').join(', ') + '. Fee issue: ' + ctx.feeIssue.fee_name + ' (' + ctx.feeIssue.mentions + ' mentions, ' + ctx.feeIssue.confused_mentions + ' confused).',\n  quotes: ctx.quotes.map(q => q.quote + ' (' + q.rating + '★)'),\n} }];\n"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Approval gate",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ],
+      "notes": "HUMAN APPROVAL. Read the outputs in \"Build pulse + explainer\", then set decision to approve and add your name. Anything else writes nothing.",
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "00000000-0000-4000-8000-000000000071",
+              "name": "decision",
+              "type": "string",
+              "value": "pending"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000072",
+              "name": "approved_by",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "00000000-0000-4000-8000-000000000081",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000082",
+              "leftValue": "={{ $json.approved_by }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "MCP: Append to Google Doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        720,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "authentication": "oAuth2",
+        "operation": "update",
+        "documentURL": "={{ $('Config').first().json.google_doc_url }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "object": "text",
+              "action": "insert",
+              "locationChoice": "endOfSegmentLocation",
+              "text": "={{ $('Build pulse + explainer').first().json.doc_text.replace('==================== Weekly', '==================== (approved by ' + $('Approval gate').first().json.approved_by + ') Weekly') }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "REPLACE_ME",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "MCP: Create Gmail draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        960,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $('Build pulse + explainer').first().json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $('Build pulse + explainer').first().json.email_body }}",
+        "options": {
+          "sendTo": "={{ $('Config').first().json.email_to }}"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_ME",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Action summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ---- Collect results of the two approved actions ----\nconst docRes = $('MCP: Append to Google Doc').first().json || {};\nconst mailRes = $('MCP: Create Gmail draft').first().json || {};\nconst ok = r => r && !r.error;\nconst approver = $('Approval gate').first().json.approved_by;\nconst lines = [\n  'Approved by ' + approver + '.',\n  'Google Doc append: ' + (ok(docRes) ? 'done' : 'failed (' + (docRes.error && (docRes.error.message || docRes.error)) + ')'),\n  'Gmail draft: ' + (ok(mailRes) ? 'created (id ' + (mailRes.id || '') + '), not sent' : 'failed (' + (mailRes.error && (mailRes.error.message || mailRes.error)) + ')'),\n];\nreturn [{ json: { summary: lines.join('\\n'), doc_ok: ok(docRes), mail_ok: ok(mailRes) } }];\n"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Not approved: nothing written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const g = $('Approval gate').first().json;\nconst b = $('Build pulse + explainer').first().json;\nreturn [{ json: { status: 'Waiting for approval. Nothing was written to the doc and no draft was created.', decision: g.decision, how_to_approve: 'Open the Approval gate node, set decision to approve, add your name in approved_by, then click Execute workflow again.', review_summary: b.review_summary, weekly_pulse: b.weekly_pulse_md, fee_explainer: b.fee_explainer_md } }];"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000901",
+      "name": "Note: how it works",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1240,
+        -60
+      ],
+      "parameters": {
+        "content": "## FundFacts Review Pulse (Groww)\n1. **Load** – Groww reviews CSV (or live Play Store fetch)\n2. **Analyze** – max 5 themes, top 3, 3 real quotes, fee confusion\n3. **LLM** – writes summaries (validated, optional)\n4. **Build** – pulse ≤250 words + fee explainer (≤6 bullets, 2 official links, Last checked)\n5. **Approval gate** – a person sets decision = approve + their name\n6. **MCP actions** – append to Google Doc, create Gmail draft (never sent)",
+        "width": 560,
+        "height": 300,
+        "color": 4
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000902",
+      "name": "Note: setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -60
+      ],
+      "parameters": {
+        "content": "### Setup\n- **Config**: paste your Google Doc URL (optional email)\n- **LLM**: Header Auth credential, name `Authorization`, value `Bearer YOUR_KEY`\n- **Google Docs** + **Gmail**: connect OAuth2 credentials\n- Click **Execute workflow**",
+        "width": 520,
+        "height": 300,
+        "color": 6
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000903",
+      "name": "Note: approval",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        -100
+      ],
+      "parameters": {
+        "content": "### Approval-gated actions\n**Run 1** (decision = pending): builds the pulse and explainer and stops here. Nothing is written.\nRead the outputs in **Build pulse + explainer**.\n**Run 2**: in **Approval gate** set decision = `approve` and approved_by = your name, then Execute workflow again. Only then are the doc entry and Gmail draft created.",
+        "width": 620,
+        "height": 260,
+        "color": 3
+      }
+    }
+  ],
+  "connections": {
+    "Start: click Execute workflow": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Load reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load reviews": {
+      "main": [
+        [
+          {
+            "node": "Analyze reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze reviews": {
+      "main": [
+        [
+          {
+            "node": "LLM: write summaries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM: write summaries": {
+      "main": [
+        [
+          {
+            "node": "Build pulse + explainer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build pulse + explainer": {
+      "main": [
+        [
+          {
+            "node": "Approval gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval gate": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "MCP: Append to Google Doc",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not approved: nothing written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Append to Google Doc": {
+      "main": [
+        [
+          {
+            "node": "MCP: Create Gmail draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MCP: Create Gmail draft": {
+      "main": [
+        [
+          {
+            "node": "Action summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
