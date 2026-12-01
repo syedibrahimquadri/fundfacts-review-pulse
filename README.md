@@ -80,14 +80,16 @@ This page (`index.html`) is a single file built by `scripts/build_static.mjs`. I
 
 ### Option B: n8n (real Google Docs + Gmail)
 
-1. In n8n: **Workflows → Import from file →** `n8n/fundfacts_review_pulse_workflow.json`
+1. In n8n: **Create workflow → ⋯ → Import from file →** `n8n/fundfacts_review_pulse_workflow.json`
 2. **Config** node: paste your Google Doc URL into `google_doc_url` (create an empty doc first). Optionally set `email_to`.
-3. **LLM: write summaries** node: create a *Header Auth* credential with Name `Authorization` and Value `Bearer YOUR_GEMINI_KEY`. The default URL is Gemini's OpenAI-compatible endpoint. For OpenAI, change `llm_base_url` to `https://api.openai.com/v1` and `llm_model` to e.g. `gpt-4o-mini`.
+3. **LLM: write summaries** node: create a *Header Auth* credential with Name `Authorization` and Value `Bearer YOUR_GEMINI_KEY` (get a key at https://aistudio.google.com/apikey). The default URL is Gemini's OpenAI-compatible endpoint and the default model is `gemini-3.5-flash`. For OpenAI, change `llm_base_url` to `https://api.openai.com/v1` and `llm_model` to an OpenAI model name.
 4. Connect Google Docs OAuth2 and Gmail OAuth2 credentials on the two **MCP** nodes.
-5. Activate the workflow, open the form URL (`/form/fundfacts-review-pulse`), pick **Fetch live from Google Play** or **Upload CSV**, and submit.
+5. Click **Execute workflow**, open the test form URL (`/form-test/fundfacts-review-pulse`), or publish the workflow and use `/form/fundfacts-review-pulse`. Pick **Fetch live from Google Play** or **Upload CSV**, and submit.
 6. Approve on the next page. The entry is appended to the end of your Google Doc and a Gmail draft is created.
 
 If the LLM key is missing or the call fails, the workflow still finishes using rule-based summaries. If a Google step fails, the final page says which one and why.
+
+**If n8n forms don't work on your account** (the form shows "There was a problem executing the workflow" even for a brand-new form), import `n8n/fundfacts_review_pulse_workflow_no_form.json` instead. It loads the reviews CSV from this repo and replaces the form pages with an **Approval gate** box: run once (decision `pending`, nothing is written), read the outputs in **Build pulse + explainer**, then set decision to `approve` and approved_by to your name and run again.
 
 ### Option C: locally, from the CSV
 
@@ -106,13 +108,13 @@ node scripts/build_n8n.mjs                                                      
 | Working prototype | https://syedibrahimquadri.github.io/fundfacts-review-pulse/ |
 | Weekly product pulse | [`outputs/weekly_pulse.md`](outputs/weekly_pulse.md) |
 | Fee explainer | [`outputs/fee_explainer.md`](outputs/fee_explainer.md) |
-| Notes/Doc entry (appended JSON) | [`outputs/notes_entry.json`](outputs/notes_entry.json), [`screenshots/notes_doc_appended_entry.png`](screenshots/notes_doc_appended_entry.png) |
-| Email draft | [`outputs/email_draft.txt`](outputs/email_draft.txt), [`screenshots/email_draft.png`](screenshots/email_draft.png) |
+| Notes/Doc entry (appended JSON) | [`screenshots/n8n_google_doc_entry.png.png`](screenshots/n8n_google_doc_entry.png.png) (real Google Doc), [`outputs/notes_entry.json`](outputs/notes_entry.json), [`screenshots/notes_doc_appended_entry.png`](screenshots/notes_doc_appended_entry.png) |
+| Email draft | [`screenshots/n8n_gmail_draft.png.png`](screenshots/n8n_gmail_draft.png.png) (real Gmail draft), [`outputs/email_draft.txt`](outputs/email_draft.txt), [`screenshots/email_draft.png`](screenshots/email_draft.png) |
 | Full run with the approval gate | [`screenshots/workflow_run_and_approval_gate.png`](screenshots/workflow_run_and_approval_gate.png) |
 | Reviews CSV | [`data/groww_playstore_reviews_12w.csv`](data/groww_playstore_reviews_12w.csv) (1,333 public reviews, 7 Sep to 29 Nov 2026, no reviewer names) |
 | Theme and fee analysis | [`outputs/review_insights.json`](outputs/review_insights.json) |
 | Sources | [`SOURCES.md`](SOURCES.md) |
-| n8n workflow | [`n8n/fundfacts_review_pulse_workflow.json`](n8n/fundfacts_review_pulse_workflow.json) |
+| n8n workflow | [`n8n/fundfacts_review_pulse_workflow.json`](n8n/fundfacts_review_pulse_workflow.json) (no-form variant: [`n8n/fundfacts_review_pulse_workflow_no_form.json`](n8n/fundfacts_review_pulse_workflow_no_form.json)) |
 
 ## Repo layout
 
@@ -121,7 +123,7 @@ index.html              browser-only prototype for GitHub Pages (generated)
 engine/engine.js        shared logic: parsing, themes, quotes, fee detection, pulse, explainer
 app/                    hosted prototype (Hatchable): api/, lib/, public/, migrations/
 n8n/                    importable n8n workflow (generated)
-scripts/                build_n8n.mjs, build_static.mjs, run_local.mjs, fetch_reviews.py
+scripts/                build_n8n.mjs, build_n8n_no_form.mjs, build_static.mjs, run_local.mjs, fetch_reviews.py
 data/                   reviews CSV
 outputs/                generated pulse, explainer, notes entry, email draft
 screenshots/            prototype screenshots
@@ -130,7 +132,8 @@ screenshots/            prototype screenshots
 ## Testing done
 
 - **Hosted:** live fetch (1,140 reviews), approve (both tools ran), second approve on the same run blocked (409), missing name rejected (400)
-- **n8n 2.49:** imported, CSV upload through the form, approval page rendered, Approve and Reject paths both finished with status *success*. The AI step was tested against a mock OpenAI-compatible server. Google steps were reached with test credentials and failed only at sign-in, as expected without a real Google login.
+- **n8n Cloud (real run, 1 Dec 2026):** CSV upload through the form, approval page, **Approve** → *Google Doc append: done*, *Gmail draft: created, not sent*. Screenshots: [`screenshots/n8n_approved_result.png.png`](screenshots/n8n_approved_result.png.png), [`screenshots/n8n_google_doc_entry.png.png`](screenshots/n8n_google_doc_entry.png.png), [`screenshots/n8n_gmail_draft.png.png`](screenshots/n8n_gmail_draft.png.png)
+- **n8n 2.49 (local):** imported, CSV upload through the form, approval page rendered, Approve and Reject paths both finished with status *success*. The AI step was tested against a mock OpenAI-compatible server. Google steps were reached with test credentials and failed only at sign-in, as expected without a real Google login.
 - **Pulse checks:** word count ≤250 (241 this run), explainer has 6 bullets and 2 official links
 
 ## Limits
